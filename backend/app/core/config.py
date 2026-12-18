@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     master_bot_token: str | None = None
     fernet_key: str | None = None
     pasarguard_base_url: str | None = None
+    pasarguard_api_key: str | None = None
     pasarguard_username: str | None = None
     pasarguard_password: str | None = None
     pasarguard_timeout_seconds: float = 15.0
