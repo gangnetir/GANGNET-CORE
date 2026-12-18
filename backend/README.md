@@ -8,6 +8,7 @@ Backend control plane for the GANGNET multi-tenant PasarGuard reseller platform.
 - The master API key is used only by the backend.
 - Every reseller receives a dedicated PasarGuard group, a least-privilege role restricted to exactly that group, and a separate admin account.
 - The reseller bot token is verified with Telegram and encrypted at rest.
+- Every Telegram bot is protected by an explicit operator allowlist; unknown users cannot run management commands.
 - Bot identity maps to a tenant on the server; callers cannot choose a tenant ID.
 - Wallets, customers, ledger entries, VPN accounts and audit events are tenant-scoped.
 - Subscription URLs and reseller admin passwords are encrypted with Fernet.
@@ -23,7 +24,7 @@ Backend control plane for the GANGNET multi-tenant PasarGuard reseller platform.
 - \`GET /api/v1/master/pasarguard/connection\` — test the central API key (master-only).
 - \`GET /api/v1/master/pasarguard/inbounds\` — retrieve available inbound tags.
 - \`POST /api/v1/master/tenants/{tenant_id}/provision\` — automatically create the tenant group, restricted role and admin; verify the resulting scope; store the password encrypted; return the generated password once.
-- \`POST /api/v1/master/tenants/{tenant_id}/bot\` — verify and register/rotate a reseller bot token.
+- \`POST /api/v1/master/tenants/{tenant_id}/bot\` — verify and register/rotate a reseller bot token and its authorized Telegram user IDs.
 - \`PATCH /api/v1/master/tenants/{tenant_id}/status\` — suspend/reactivate a tenant.
 - \`PATCH /api/v1/master/tenants/{tenant_id}/pricing\` — set the reseller selling price per GB.
 - \`PATCH /api/v1/master/tenants/{tenant_id}/branding\` — set tenant brand name, color and logo URL.
@@ -46,7 +47,7 @@ chmod +x install.sh
 ./install.sh
 \`\`\`
 
-The interactive installer requests the PasarGuard root URL and API key without echoing the key, generates application/database secrets, asks for the master login and Telegram bot token, verifies that the API key belongs to a sudo administrator, tests the connection, then starts the Docker Compose stack. The secret file is \`backend/.env\` with restrictive file permissions. Re-running the installer preserves existing settings and database state unless the PasarGuard connection is explicitly changed.
+The interactive installer requests the PasarGuard root URL and API key without echoing the key, generates application/database secrets, asks for the master login, Telegram bot token and numeric Telegram administrator IDs, verifies that the API key belongs to a sudo administrator, tests the connection, then starts the Docker Compose stack. The master bot denies management commands to every Telegram account not in this allowlist. For each reseller bot, enter its bot token and a separate comma-separated allowlist in the master dashboard; without a valid allowlist the worker will not start that bot. The secret file is \`backend/.env\` with restrictive file permissions. Re-running the installer preserves existing settings and database state unless the PasarGuard connection is explicitly changed.
 
 Use the panel root URL, such as \`https://sub.gangnet.ir\`, not the dashboard hash route.
 
@@ -65,7 +66,7 @@ Development mode creates tables automatically. Production runs Alembic migration
 
 ## Secrets
 
-Set \`FERNET_KEY\`, \`MASTER_USERNAME\`, \`MASTER_PASSWORD_HASH\`, \`MASTER_BOT_TOKEN\`, \`SECRET_KEY\`, \`POSTGRES_PASSWORD\`, \`PASARGUARD_BASE_URL\` and \`PASARGUARD_API_KEY\` in \`.env\`. Never commit, paste into frontend code, or log \`.env\` values.
+Set \`FERNET_KEY\`, \`MASTER_USERNAME\`, \`MASTER_PASSWORD_HASH\`, \`MASTER_BOT_TOKEN\`, \`MASTER_TELEGRAM_ADMIN_IDS\`, \`SECRET_KEY\`, \`POSTGRES_PASSWORD\`, \`PASARGUARD_BASE_URL\` and \`PASARGUARD_API_KEY\` in \`.env\`. Never commit, paste into frontend code, or log \`.env\` values.
 
 ## Deployment
 
