@@ -218,9 +218,12 @@ async def debit_wallet(data: WalletDebit, db: DB, actor: Annotated[Principal, De
 
 @router.post("/reseller/users", tags=["reseller"])
 async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principal, Depends(tenant_only)]):
-    tenant = await db.get(Tenant, actor.tenant_id)
+    tenant = await db.scalar(select(Tenant).where(Tenant.id == actor.tenant_id).with_for_update())
     if tenant is None or tenant.status != "active":
         raise HTTPException(403, "Tenant is unavailable")
+    required_bytes = data.traffic_gb * (1024 ** 3)
+    if tenant.quota_bytes < required_bytes:
+        raise HTTPException(402, "Insufficient reseller traffic quota")
     if not tenant.pg_admin_username or not tenant.pg_password_ciphertext or not tenant.pg_group_id or not tenant.pg_role_id:
         raise HTTPException(409, "This reseller has no linked restricted PasarGuard admin account")
     existing = await db.scalar(select(VPNAccount.id).where(
@@ -266,6 +269,7 @@ async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principa
         subscription_url_ciphertext=_fernet().encrypt(created.subscription_url.encode()).decode(),
     )
     db.add(account)
+    tenant.quota_bytes -= required_bytes
     if total_price > 0:
         wallet.balance -= total_price
         db.add(LedgerEntry(
