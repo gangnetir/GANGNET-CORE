@@ -15,7 +15,7 @@ from app.core.auth import create_access_token, verify_password
 from app.core.config import get_settings
 from app.db import get_db
 from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, Wallet
-from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, TenantCreate, TenantOut, TokenOut, WalletCredit
+from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, TenantCreate, TenantOut, TenantStatusUpdate, TokenOut, WalletCredit, WalletDebit
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -133,6 +133,37 @@ async def credit_wallet(tenant_id: str, data: WalletCredit, db: DB, actor: Annot
     db.add(AuditEvent(actor_role=actor.role, action="wallet.credited", tenant_id=tenant_id))
     await db.commit()
     return {"tenant_id": tenant_id, "balance": str(wallet.balance)}
+
+
+
+@router.patch("/master/tenants/{tenant_id}/status", tags=["master"])
+async def update_tenant_status(tenant_id: str, data: TenantStatusUpdate, db: DB, actor: Annotated[Principal, Depends(master_only)]):
+    tenant = await db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(404, "Tenant not found")
+    if data.status == "active" and (tenant.pg_admin_id is None or tenant.pg_role_id is None or tenant.pg_group_id is None):
+        raise HTTPException(409, "PasarGuard admin, restricted role and group must be provisioned before activation")
+    tenant.status = data.status
+    db.add(AuditEvent(actor_role=actor.role, action=f"tenant.{data.status}", tenant_id=tenant_id))
+    await db.commit()
+    return {"tenant_id": tenant_id, "status": tenant.status}
+
+
+@router.post("/reseller/wallet/debit", tags=["reseller"])
+async def debit_wallet(data: WalletDebit, db: DB, actor: Annotated[Principal, Depends(tenant_only)]):
+    wallet = await db.scalar(select(Wallet).where(Wallet.tenant_id == actor.tenant_id).with_for_update())
+    if wallet is None:
+        raise HTTPException(404, "Wallet not found")
+    if await db.scalar(select(LedgerEntry.id).where(LedgerEntry.reference == data.reference)):
+        raise HTTPException(409, "Duplicate financial reference")
+    if wallet.balance < data.amount:
+        raise HTTPException(402, "Insufficient wallet balance")
+    wallet.balance -= data.amount
+    db.add(LedgerEntry(tenant_id=actor.tenant_id, amount=-data.amount, balance_after=wallet.balance,
+                       entry_type="debit", reference=data.reference, description=data.description))
+    db.add(AuditEvent(actor_role=actor.role, action="wallet.debited", tenant_id=actor.tenant_id))
+    await db.commit()
+    return {"tenant_id": actor.tenant_id, "balance": str(wallet.balance)}
 
 
 @router.get("/reseller/me", tags=["reseller"])
