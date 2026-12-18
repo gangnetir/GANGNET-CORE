@@ -104,7 +104,7 @@ else
   MASTER_TELEGRAM_ADMIN_IDS="$MASTER_TELEGRAM_ADMIN_IDS" python3 - <<'PY'
 import os, re, sys
 ids = [x.strip() for x in os.environ["MASTER_TELEGRAM_ADMIN_IDS"].split(",") if x.strip()]
-if not ids or any(not re.fullmatch(r"\\d{5,15}", x) for x in ids):
+if not ids or any(not re.fullmatch(r"\d{5,15}", x) for x in ids):
     print("حداقل یک Telegram User ID عددی معتبر لازم است.", file=sys.stderr)
     sys.exit(1)
 PY
@@ -130,7 +130,26 @@ PY
   unset PG_API_KEY MASTER_BOT_TOKEN MASTER_PASSWORD_CONFIRM
 fi
 
-if ! grep -Eq '^MASTER_TELEGRAM_ADMIN_IDS=.+
+if ! grep -Eq '^MASTER_TELEGRAM_ADMIN_IDS=.+$' "$ENV_FILE"; then
+  printf '\n--- محدودسازی دسترسی ربات مادر ---\n'
+  read -r -p 'شناسه عددی تلگرام مدیران مجاز (با کاما جدا کنید): ' MASTER_TELEGRAM_ADMIN_IDS
+  MASTER_TELEGRAM_ADMIN_IDS="$MASTER_TELEGRAM_ADMIN_IDS" python3 - <<'PY'
+import os, re, sys
+ids = [x.strip() for x in os.environ["MASTER_TELEGRAM_ADMIN_IDS"].split(",") if x.strip()]
+if not ids or any(not re.fullmatch(r"\d{5,15}", x) for x in ids):
+    print("حداقل یک Telegram User ID عددی معتبر لازم است.", file=sys.stderr)
+    sys.exit(1)
+PY
+  MASTER_TELEGRAM_ADMIN_IDS="$MASTER_TELEGRAM_ADMIN_IDS" ENV_FILE="$ENV_FILE" python3 - <<'PY'
+import json, os
+from pathlib import Path
+p = Path(os.environ["ENV_FILE"])
+lines = p.read_text().splitlines()
+lines.append("MASTER_TELEGRAM_ADMIN_IDS=" + json.dumps(os.environ["MASTER_TELEGRAM_ADMIN_IDS"]))
+p.write_text("\n".join(lines) + "\n")
+p.chmod(0o600)
+PY
+fi
 docker compose build api
 
 if [[ "$FRESH_INSTALL" == "1" ]]; then
