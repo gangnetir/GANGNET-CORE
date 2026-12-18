@@ -135,7 +135,7 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
             await message.answer("دریافت اکانت‌ها ناموفق بود.")
             return
         rows = response.json()
-        summary = "\\n".join(f"• {x['username']} — {x['data_limit_bytes']} bytes" for x in rows[:30])
+        summary = "\n".join(f"• {x['username']} — {x['data_limit_bytes']} bytes" for x in rows[:30])
         await message.answer(summary or "هنوز اکانتی ساخته نشده است.")
 
     @router.message(Command("createuser"))
@@ -144,7 +144,7 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
             return
         parts = (message.text or "").split()
         if len(parts) != 4:
-            await message.answer("روش استفاده:\\n/createuser username traffic_GB expire_days")
+            await message.answer("روش استفاده:\n/createuser username traffic_GB expire_days")
             return
         try:
             payload = {"username": parts[1], "traffic_gb": int(parts[2]), "expire_days": int(parts[3])}
@@ -155,7 +155,7 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
             response = await client.post("/api/v1/reseller/users", json=payload, headers={"Authorization": f"Bearer {access_token}"})
         if response.is_success:
             data = response.json()
-            await message.answer(f"اکانت ساخته شد.\\nنام کاربری: {data['username']}\\nحجم: {data['traffic_gb']} GB\\nمدت: {data['expire_days']} روز\\nلینک اشتراک:\\n{data['subscription_url']}")
+            await message.answer(f"اکانت ساخته شد.\nنام کاربری: {data['username']}\nحجم: {data['traffic_gb']} GB\nمدت: {data['expire_days']} روز\nلینک اشتراک:\n{data['subscription_url']}")
         elif response.status_code == 409:
             await message.answer("نام کاربری تکراری است یا نمایندگی هنوز به حساب PasarGuard متصل نشده.")
         else:
@@ -172,7 +172,7 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
             response = await client.get(f"/api/v1/reseller/users/{parts[1]}/subscription", headers={"Authorization": f"Bearer {access_token}"})
         if response.is_success:
-            await message.answer(f"لینک اشتراک {parts[1]}:\\n{response.json()['subscription_url']}")
+            await message.answer(f"لینک اشتراک {parts[1]}:\n{response.json()['subscription_url']}")
         else:
             await message.answer("اشتراک پیدا نشد.")
 
