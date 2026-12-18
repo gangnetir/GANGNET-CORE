@@ -64,14 +64,6 @@ class TenantPasarGuardProvision(BaseModel):
     inbound_tags: list[str] = Field(min_length=1, max_length=30)
 
 
-class PasarGuardAdminLink(BaseModel):
-    admin_id: int = Field(gt=0)
-    admin_username: str = Field(min_length=2, max_length=64)
-    admin_password: str = Field(min_length=12, max_length=200)
-    role_id: int = Field(gt=0)
-    group_id: int = Field(gt=0)
-
-
 class TenantBrandUpdate(BaseModel):
     brand_name: str = Field(min_length=2, max_length=120)
     brand_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
