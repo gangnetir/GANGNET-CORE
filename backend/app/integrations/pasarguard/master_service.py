@@ -97,6 +97,32 @@ class MasterPasarGuardService:
             allowed_groups = list((role.access.allowed_group_ids if role.access else None) or [])
             if allowed_groups != [group_id]:
                 raise ValueError("PasarGuard role must be restricted to exactly the assigned tenant group")
+            permissions = role.permissions
+            users_permissions = permissions.users if permissions else None
+            if users_permissions is None:
+                raise ValueError("PasarGuard reseller role has no explicit own-user permissions")
+            required_own_permissions = (
+                "create", "read", "read_simple", "update", "delete",
+                "reset_usage", "revoke_sub", "activate_next_plan",
+            )
+            if any(getattr(users_permissions, name, None) != PermissionScope.OWN for name in required_own_permissions):
+                raise ValueError("PasarGuard reseller user permissions are not limited to own users")
+            if getattr(users_permissions, "set_owner", None) is not False:
+                raise ValueError("PasarGuard reseller role must not change user ownership")
+            for category in (
+                "admins", "nodes", "groups", "hosts", "templates", "client_templates",
+                "cores", "settings", "system", "hwids", "admin_roles", "api_keys",
+            ):
+                permission_model = getattr(permissions, category, None)
+                if permission_model is None:
+                    continue
+                values = (
+                    permission_model.model_dump(mode="python", exclude_none=True).values()
+                    if hasattr(permission_model, "model_dump")
+                    else vars(permission_model).values()
+                )
+                if any(value is True or (isinstance(value, int) and not isinstance(value, bool) and value > 0) for value in values):
+                    raise ValueError(f"PasarGuard reseller role has forbidden {category} permissions")
 
         async with PasarguardAPI(
             base_url=self.base_url, verify=True, timeout=self.timeout,
