@@ -19,11 +19,11 @@ export async function api<T>(
   return payload as T;
 }
 
-export const post = (path: string, body: unknown, token?: string) =>
-  api(path, token, { method: "POST", body: JSON.stringify(body) });
+export const post = <T = unknown>(path: string, body: unknown, token?: string): Promise<T> =>
+  api<T>(path, token, { method: "POST", body: JSON.stringify(body) });
 
-export const patch = (path: string, body: unknown, token?: string) =>
-  api(path, token, { method: "PATCH", body: JSON.stringify(body) });
+export const patch = <T = unknown>(path: string, body: unknown, token?: string): Promise<T> =>
+  api<T>(path, token, { method: "PATCH", body: JSON.stringify(body) });
 
-export const put = (path: string, body: unknown, token?: string) =>
-  api(path, token, { method: "PUT", body: JSON.stringify(body) });
+export const put = <T = unknown>(path: string, body: unknown, token?: string): Promise<T> =>
+  api<T>(path, token, { method: "PUT", body: JSON.stringify(body) });
