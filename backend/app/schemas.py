@@ -1,10 +1,18 @@
 from decimal import Decimal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class LoginIn(BaseModel):
     username: str = Field(min_length=2, max_length=80)
     password: str = Field(min_length=10, max_length=200)
+
+
+class BotLogin(BaseModel):
+    bot_token: str = Field(min_length=30, max_length=200)
+
+
+class BotRegister(BaseModel):
+    bot_token: str = Field(min_length=30, max_length=200)
 
 
 class TokenOut(BaseModel):
@@ -19,6 +27,7 @@ class TenantCreate(BaseModel):
 
 
 class TenantOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: str
     slug: str
     name: str
