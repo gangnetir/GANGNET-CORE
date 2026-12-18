@@ -193,13 +193,12 @@ async def credit_wallet(tenant_id: str, data: WalletCredit, db: DB, actor: Annot
 async def list_pasarguard_inbounds(actor: Annotated[Principal, Depends(master_only)]):
     settings = get_settings()
     try:
-        async with PasarguardAPI(
-            base_url=settings.pasarguard_base_url,
-            api_key=settings.pasarguard_api_key,
-            verify=True,
+        inbounds = await MasterPasarGuardService(
+            base_url=settings.pasarguard_base_url or "",
+            api_key=settings.pasarguard_api_key or "",
             timeout=settings.pasarguard_timeout_seconds,
-        ) as api:
-            return {"inbounds": await api.get_inbounds()}
+        ).list_inbounds()
+        return {"inbounds": inbounds}
     except Exception as exc:
         raise HTTPException(502, "Could not retrieve PasarGuard inbound tags") from exc
 
