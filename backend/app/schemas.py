@@ -1,0 +1,39 @@
+from decimal import Decimal
+from pydantic import BaseModel, Field
+
+
+class LoginIn(BaseModel):
+    username: str = Field(min_length=2, max_length=80)
+    password: str = Field(min_length=10, max_length=200)
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class TenantCreate(BaseModel):
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
+    name: str = Field(min_length=2, max_length=120)
+    quota_bytes: int = Field(ge=0)
+
+
+class TenantOut(BaseModel):
+    id: str
+    slug: str
+    name: str
+    status: str
+    quota_bytes: int
+    pg_account_id: str | None = None
+    pg_group_id: str | None = None
+
+
+class WalletCredit(BaseModel):
+    amount: Decimal = Field(gt=0, le=Decimal("1000000000"))
+    reference: str = Field(min_length=8, max_length=128)
+    description: str = Field(default="", max_length=240)
+
+
+class CustomerCreate(BaseModel):
+    telegram_id: str = Field(min_length=1, max_length=32)
+    display_name: str = Field(default="", max_length=120)
