@@ -259,6 +259,21 @@ async def list_vpn_users(db: DB, actor: Annotated[Principal, Depends(tenant_only
     } for row in rows]
 
 
+@router.get("/reseller/users/{username}/subscription", tags=["reseller"])
+async def get_vpn_subscription(username: str, db: DB, actor: Annotated[Principal, Depends(tenant_only)]):
+    account = await db.scalar(select(VPNAccount).where(
+        VPNAccount.tenant_id == actor.tenant_id,
+        VPNAccount.username == username,
+    ))
+    if account is None or not account.subscription_url_ciphertext:
+        raise HTTPException(404, "Subscription not found")
+    try:
+        subscription_url = _fernet().decrypt(account.subscription_url_ciphertext.encode()).decode()
+    except InvalidToken as exc:
+        raise HTTPException(500, "Stored subscription data could not be decrypted") from exc
+    return {"username": account.username, "subscription_url": subscription_url}
+
+
 @router.get("/reseller/me", tags=["reseller"])
 async def reseller_me(db: DB, actor: Annotated[Principal, Depends(tenant_only)]):
     tenant = await db.get(Tenant, actor.tenant_id)
