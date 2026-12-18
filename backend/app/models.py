@@ -33,6 +33,7 @@ class BotCredential(Base):
     tenant_id: Mapped[str | None] = mapped_column(ForeignKey("tenants.id"), nullable=True, index=True)
     role: Mapped[str] = mapped_column(String(20), index=True)
     token_ciphertext: Mapped[str] = mapped_column(Text)
+    token_fingerprint: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
