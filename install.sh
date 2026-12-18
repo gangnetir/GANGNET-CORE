@@ -23,16 +23,15 @@ from urllib.parse import urlsplit, urlunsplit
 value = os.environ["PG_URL_INPUT"].strip().rstrip("/")
 try:
     parsed = urlsplit(value)
-    local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
     if not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError
-    if parsed.scheme != "https" and not local_http:
+    if parsed.scheme != "https":
         raise ValueError
     if parsed.path not in {"", "/"}:
         raise ValueError
     print(urlunsplit((parsed.scheme, parsed.netloc, "", "", "")))
 except Exception:
-    print("آدرس باید ریشه پنل با HTTPS باشد؛ مسیرهایی مثل /dashboard/#/ مجاز نیستند.", file=sys.stderr)
+    print("آدرس باید ریشه پنل با HTTPS باشد؛ HTTP و مسیرهایی مثل /dashboard/#/ مجاز نیستند.", file=sys.stderr)
     sys.exit(2)
 PY
 }
