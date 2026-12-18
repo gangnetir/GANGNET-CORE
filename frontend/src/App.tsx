@@ -279,7 +279,7 @@ function App() {
         <section className="panel span-2">
           <div className="section-head"><div><p className="eyebrow">RESELLER DIRECTORY</p><h2>فهرست نمایندگی‌ها</h2></div><button className="ghost" onClick={()=>refreshMaster(token)}>به‌روزرسانی</button></div>
           <div className="table-wrap"><table><thead><tr><th>نمایندگی</th><th>شناسه</th><th>وضعیت</th><th>قیمت / GB</th><th>تنظیم</th></tr></thead><tbody>
-            {tenants.map(t=><tr key={t.id}><td><b>{t.brand_name || t.name}</b></td><td>{t.slug}</td><td><span className={t.status==="active"?"status active":"status pending"}>{t.status}</span></td><td>{t.price_per_gb}</td><td><button className="text-button" onClick={()=>{setSelectedTenant(t.id);setPriceValue(t.price_per_gb);setBrandForm({brand_name:t.brand_name||t.name,brand_color:t.brand_color||"#0B1220",logo_url:t.logo_url||""});}}>انتخاب</button></td></tr>)}
+            {tenants.map(t=><tr key={t.id}><td><b>{t.brand_name || t.name}</b></td><td>{t.slug}</td><td><span className={t.status==="active"?"status active":"status pending"}>{t.status}</span></td><td>{t.price_per_gb}</td><td><button className="text-button" onClick={()=>{setSelectedTenant(t.id);setPriceValue(t.price_per_gb);setBrandForm({brand_name:t.brand_name||t.name,brand_color:t.brand_color||"#0B1220",logo_url:t.logo_url||""});setProvisionResult(null);setAvailableInbounds([]);setProvisionForm({admin_username:`gn_${t.slug.replace(/-/g,"_")}`,inbound_tags:[]});}}>انتخاب</button></td></tr>)}
           </tbody></table>{tenants.length===0&&<p className="muted empty">هنوز نمایندگی ایجاد نشده است.</p>}</div>
         </section>
         {selectedTenant && <section className="panel span-2">
@@ -302,6 +302,9 @@ function App() {
             <button className="primary" disabled={busy}>اعتبارسنجی و ثبت ربات</button>
           </form>
           <div className="divider" />
+          {tenants.find(t=>t.id===selectedTenant)?.pg_admin_id ? (
+            <div className="alert success">منابع PasarGuard این نمایندگی ساخته و بررسی شده‌اند. Admin ID: {tenants.find(t=>t.id===selectedTenant)?.pg_admin_id} · Role ID: {tenants.find(t=>t.id===selectedTenant)?.pg_role_id} · Group ID: {tenants.find(t=>t.id===selectedTenant)?.pg_group_id}</div>
+          ) : <>
           <h3>ساخت خودکار Admin، Role و Group در PasarGuard</h3>
           <p className="muted small">GANGNET ابتدا Inboundهای پنل را می‌خواند، سپس برای این نمایندگی گروه و نقش محدودشده می‌سازد و در پایان هویت و محدوده دسترسی را با API بررسی می‌کند. رمز فقط یک‌بار نمایش داده می‌شود.</p>
           <button className="ghost" type="button" disabled={busy} onClick={loadInbounds}>دریافت Inboundهای PasarGuard</button>
@@ -313,6 +316,7 @@ function App() {
             <p className="muted small">انتخاب‌شده: {provisionForm.inbound_tags.length} مورد</p>
             <button className="primary" disabled={busy || provisionForm.inbound_tags.length===0}>ساخت و فعال‌سازی نمایندگی</button>
           </form>}
+          </>}
           {provisionResult && <div className="subscription-box">
             <b>مشخصات ورود نمایندگی — فقط همین بار نمایش داده می‌شود</b>
             <p>نام کاربری: <code>{provisionResult.admin_username}</code></p>
