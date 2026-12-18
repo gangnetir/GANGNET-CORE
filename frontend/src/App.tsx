@@ -33,6 +33,7 @@ function App() {
   const [priceValue, setPriceValue] = useState("0");
   const [brandForm, setBrandForm] = useState({ brand_name: "", brand_color: "#0B1220", logo_url: "" });
   const [pgForm, setPgForm] = useState({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "", scope_verified: false });
+  const [botToken, setBotToken] = useState("");
 
   const refreshMaster = useCallback(async (auth: string) => {
     const data = await api<Tenant[]>("/master/tenants", auth);
@@ -131,6 +132,17 @@ function App() {
       await refreshMaster(token);
       setPgForm({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "", scope_verified: false });
       setNotice("حساب نمایندگی به GANGNET متصل شد. قبل از استفاده، محدودیت Role و Group را در PasarGuard بررسی کن.");
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  async function registerBot(event: FormEvent) {
+    event.preventDefault(); if (!selectedTenant) return;
+    setBusy(true); setError("");
+    try {
+      const result = await post<{bot_username?:string}>(`/master/tenants/${selectedTenant}/bot`, { bot_token: botToken }, token);
+      setBotToken("");
+      setNotice(`ربات نمایندگی ${result.bot_username ? "@" + result.bot_username : ""} ثبت شد و Worker آن را به‌صورت خودکار شناسایی می‌کند.`);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -235,6 +247,12 @@ function App() {
             <form onSubmit={savePrice}><label>قیمت هر گیگابایت (تومان)</label><input type="number" min="0" step="0.01" value={priceValue} onChange={e=>setPriceValue(e.target.value)} /><button className="primary">ذخیره قیمت</button></form>
             <form onSubmit={saveBrand}><label>نام برند</label><input required value={brandForm.brand_name} onChange={e=>setBrandForm({...brandForm,brand_name:e.target.value})}/><label>رنگ اصلی</label><input value={brandForm.brand_color} onChange={e=>setBrandForm({...brandForm,brand_color:e.target.value})}/><label>آدرس لوگو</label><input value={brandForm.logo_url} onChange={e=>setBrandForm({...brandForm,logo_url:e.target.value})}/><button className="primary">ذخیره برند</button></form>
           </div>
+          <div className="divider" />
+          <h3>اتصال ربات اختصاصی نمایندگی</h3>
+          <form className="form-grid" onSubmit={registerBot}>
+            <div><label>توکن ربات تلگرام</label><input type="password" required value={botToken} onChange={e=>setBotToken(e.target.value)} placeholder="توکن دریافتی از BotFather" /></div>
+            <button className="primary" disabled={busy}>اعتبارسنجی و ثبت ربات</button>
+          </form>
           <div className="divider" />
           <h3>اتصال حساب مستقل PasarGuard</h3>
           <p className="muted small">ابتدا Admin و Role محدودشده و Group اختصاصی را در PasarGuard بساز؛ سپس مشخصات را اینجا ثبت کن.</p>
