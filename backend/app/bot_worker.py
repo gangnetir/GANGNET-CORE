@@ -3,13 +3,11 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
 
 import httpx
 from aiogram import Bot, Dispatcher, Router
-from aiogram.dispatcher.middlewares.base import BaseMiddleware
-from aiogram.filters import Command
-from aiogram.types import Message, TelegramObject
+from aiogram.filters import Command, Filter
+from aiogram.types import Message
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 
@@ -78,24 +76,19 @@ async def load_bot_configs() -> list[BotRuntime]:
     return list(unique.values())
 
 
-class AllowlistMiddleware(BaseMiddleware):
+class AuthorizedUser(Filter):
     def __init__(self, allowed_ids: frozenset[str]):
         self.allowed_ids = allowed_ids
 
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
-        user = getattr(event, "from_user", None)
-        if user is None or str(user.id) not in self.allowed_ids:
-            if isinstance(event, Message):
-                command = (event.text or "").strip().split(maxsplit=1)[0].split("@")[0] if event.text else ""
-                if command not in {"/myid", "/id"}:
-                    await event.answer("⛔ دسترسی به این ربات برای حساب شما فعال نیست. برای دریافت شناسه خود، /myid را بفرستید.")
-                    return None
-        return await handler(event, data)
+    async def __call__(self, message: Message) -> bool:
+        user = message.from_user
+        if user is not None and str(user.id) in self.allowed_ids:
+            return True
+        command = (message.text or "").strip().split(maxsplit=1)[0].split("@")[0] if message.text else ""
+        if command in {"/myid", "/id"}:
+            return True
+        await message.answer("⛔ دسترسی به این ربات برای حساب شما فعال نیست. برای دریافت شناسه خود، /myid را بفرستید.")
+        return False
 
 
 async def authenticate_bot(token: str) -> tuple[str, str]:
@@ -306,7 +299,7 @@ def make_dispatcher(token_state: dict[str, str], role: str, allowed_ids: frozens
         else:
             await message.answer("ساخت نمایندگی ناموفق بود.")
 
-    router.message.middleware(AllowlistMiddleware(allowed_ids))
+    router.message.filter(AuthorizedUser(allowed_ids))
     dispatcher = Dispatcher()
     dispatcher.include_router(router)
     return dispatcher
