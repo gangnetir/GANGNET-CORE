@@ -17,7 +17,7 @@ from app.db import get_db
 from app.integrations.pasarguard.master_service import MasterPasarGuardService
 from app.integrations.pasarguard.tenant_service import TenantPasarGuardService
 from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, VPNAccount, Wallet
-from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantBrandUpdate, TenantCreate, TenantOut, TenantPricingUpdate, TenantStatusUpdate, TenantPasarGuardProvision, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
+from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, TenantBrandUpdate, TenantCreate, TenantOut, TenantPricingUpdate, TenantStatusUpdate, TenantPasarGuardProvision, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
