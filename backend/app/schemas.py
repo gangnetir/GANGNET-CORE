@@ -24,6 +24,7 @@ class TenantCreate(BaseModel):
     slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
     name: str = Field(min_length=2, max_length=120)
     quota_bytes: int = Field(ge=0)
+    price_per_gb: Decimal = Field(default=Decimal("0"), ge=0, le=Decimal("1000000000"))
 
 
 class TenantOut(BaseModel):
@@ -33,6 +34,7 @@ class TenantOut(BaseModel):
     name: str
     status: str
     quota_bytes: int
+    price_per_gb: Decimal
     pg_admin_id: int | None = None
     pg_admin_username: str | None = None
     pg_role_id: int | None = None
@@ -57,6 +59,10 @@ class PasarGuardAdminLink(BaseModel):
     admin_password: str = Field(min_length=12, max_length=200)
     role_id: int = Field(gt=0)
     group_id: int = Field(gt=0)
+
+
+class TenantPricingUpdate(BaseModel):
+    price_per_gb: Decimal = Field(ge=0, le=Decimal("1000000000"))
 
 
 class TenantStatusUpdate(BaseModel):
