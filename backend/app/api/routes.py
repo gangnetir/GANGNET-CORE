@@ -237,6 +237,7 @@ async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principa
             note=data.note,
         )
     except Exception as exc:
+        await db.rollback()
         raise HTTPException(502, "PasarGuard user provisioning failed") from exc
     account = VPNAccount(
         tenant_id=actor.tenant_id,
