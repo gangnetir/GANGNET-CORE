@@ -54,7 +54,15 @@ async def load_bot_configs() -> list[BotRuntime]:
         )
         rows = (await db.scalars(query)).all()
         for row in rows:
-            allowed_ids = parse_telegram_ids(",".join(json.loads(row.allowed_telegram_ids or "[]")))
+            try:
+                stored_ids = json.loads(row.allowed_telegram_ids or "[]")
+            except (TypeError, json.JSONDecodeError):
+                log.error("Invalid operator allowlist format for bot credential id=%s", row.id)
+                continue
+            if not isinstance(stored_ids, list):
+                log.error("Invalid operator allowlist type for bot credential id=%s", row.id)
+                continue
+            allowed_ids = parse_telegram_ids(",".join(str(item) for item in stored_ids))
             if not allowed_ids:
                 log.error("Reseller bot credential id=%s has no valid operator allowlist; skipping", row.id)
                 continue
@@ -83,8 +91,10 @@ class AllowlistMiddleware(BaseMiddleware):
         user = getattr(event, "from_user", None)
         if user is None or str(user.id) not in self.allowed_ids:
             if isinstance(event, Message):
-                await event.answer("⛔ دسترسی به این ربات برای حساب شما فعال نیست.")
-            return None
+                command = (event.text or "").strip().split(maxsplit=1)[0].split("@")[0] if event.text else ""
+                if command not in {"/myid", "/id"}:
+                    await event.answer("⛔ دسترسی به این ربات برای حساب شما فعال نیست. برای دریافت شناسه خود، /myid را بفرستید.")
+                    return None
         return await handler(event, data)
 
 
@@ -108,6 +118,11 @@ def make_dispatcher(token_state: dict[str, str], role: str, allowed_ids: frozens
 
     def auth_headers():
         return {"Authorization": "Bearer " + token_state["access_token"]}
+
+    @router.message(Command("myid", "id"))
+    async def my_id(message: Message):
+        if message.from_user:
+            await message.answer(f"شناسه تلگرام شما: {message.from_user.id}")
 
     @router.message(Command("start"))
     async def start(message: Message):
