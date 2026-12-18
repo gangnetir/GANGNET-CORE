@@ -166,6 +166,8 @@ async def attach_pasarguard_admin(tenant_id: str, data: PasarGuardAdminLink, db:
     tenant = await db.get(Tenant, tenant_id)
     if tenant is None:
         raise HTTPException(404, "Tenant not found")
+    if not data.scope_verified:
+        raise HTTPException(409, "Confirm that this PasarGuard role is restricted to this reseller only")
     tenant.pg_admin_id = data.admin_id
     tenant.pg_admin_username = data.admin_username
     tenant.pg_role_id = data.role_id
