@@ -20,6 +20,9 @@ def validate_production_settings() -> None:
         raise RuntimeError("MASTER_USERNAME and MASTER_PASSWORD_HASH are required")
     if not settings.master_bot_token:
         raise RuntimeError("MASTER_BOT_TOKEN is required for the master Telegram bot")
+    admin_ids = [item.strip() for item in (settings.master_telegram_admin_ids or "").split(",") if item.strip()]
+    if not admin_ids or any(not item.isdigit() or not 5 <= len(item) <= 15 for item in admin_ids):
+        raise RuntimeError("MASTER_TELEGRAM_ADMIN_IDS must contain one or more valid numeric Telegram user IDs")
     if not settings.pasarguard_base_url:
         raise RuntimeError("PASARGUARD_BASE_URL is required")
     if not settings.pasarguard_api_key:
