@@ -16,11 +16,11 @@ Backend foundation for the GANGNET central control plane.
 - `POST /api/v1/auth/master` — master username/password login.
 - `POST /api/v1/auth/bot` — exchange master or registered reseller bot token for JWT.
 - `POST /api/v1/master/tenants` — create tenant and initial wallet.
-- `GET /api/v1/master/tenants` — list tenants (safe response schema).\n- `PUT /api/v1/master/tenants/{tenant_id}/pasarguard-admin` — bind a pre-created reseller admin, restricted role and group; encrypt the panel password at rest.\n- `PATCH /api/v1/master/tenants/{tenant_id}/status` — suspend/reactivate a tenant.\n- `PUT /api/v1/master/tenants/{tenant_id}/pasarguard-admin` — bind a pre-created reseller admin, role and group; encrypt its panel password at rest.\n- `PATCH /api/v1/master/tenants/{tenant_id}/status` — suspend/reactivate a tenant; activation requires a linked admin, role and group.
+- `GET /api/v1/master/tenants` — list tenants (safe response schema).\n- `PUT /api/v1/master/tenants/{tenant_id}/pasarguard-admin` — bind a pre-created reseller admin, restricted role and group; encrypt the panel password at rest.\n- `PATCH /api/v1/master/tenants/{tenant_id}/status` — suspend/reactivate a tenant.\n- `PATCH /api/v1/master/tenants/{tenant_id}/pricing` — set the reseller selling price per GB.\n- `PUT /api/v1/master/tenants/{tenant_id}/pasarguard-admin` — bind a pre-created reseller admin, role and group; encrypt its panel password at rest.\n- `PATCH /api/v1/master/tenants/{tenant_id}/status` — suspend/reactivate a tenant; activation requires a linked admin, role and group.
 - `POST /api/v1/master/tenants/{tenant_id}/bot` — verify and register/rotate reseller bot token.
 - `POST /api/v1/master/tenants/{tenant_id}/wallet/credit` — credit wallet with unique ledger reference.\n- `POST /api/v1/reseller/wallet/debit` — debit the authenticated reseller wallet.\n- `POST /api/v1/reseller/wallet/debit` — debit the authenticated reseller wallet.
 - `GET /api/v1/reseller/me` — current tenant and wallet.
-- `GET/POST /api/v1/reseller/customers` — tenant-scoped customer management.
+- `GET/POST /api/v1/reseller/customers` — tenant-scoped customer management.\n- `GET/POST /api/v1/reseller/users` — list/create VPN users through that reseller’s own PasarGuard admin account.\n- `GET /api/v1/reseller/users/{username}/subscription` — retrieve that tenant’s encrypted subscription link.
 
 ## Local development (Windows PowerShell)
 
@@ -63,4 +63,4 @@ Store these values in `.env` as `FERNET_KEY` and `MASTER_PASSWORD_HASH`. Also se
 
 ## Remaining integration work
 
-The tenant, auth, wallet credit/debit, customer, encrypted bot registration, dynamic polling bot worker, migrations, deployment compose, and audit foundations are committed. Automatic PasarGuard admin/role/group creation and scope verification, reseller panel credential delivery, product/subscription lifecycle, wallet holds/refunds, payment settlement, frontend, and live-panel end-to-end tests are not complete yet. The PasarGuard adapter must target the exact installed panel API version and verify that each reseller role is limited to its own users/groups before tenant status can be set active.
+The tenant, auth, wallet credit/debit, per-tenant pricing, customer registry, encrypted bot registration, dynamic polling bot worker, tenant-scoped VPN user creation, encrypted subscription links, migrations, deployment compose, and audit foundations are committed. Automatic PasarGuard admin/role/group creation and scope verification, reseller panel credential delivery, product/subscription lifecycle, wallet holds/refunds, payment settlement, frontend, and live-panel end-to-end tests are not complete yet. The PasarGuard adapter must target the exact installed panel API version and verify that each reseller role is limited to its own users/groups before tenant status can be set active.
