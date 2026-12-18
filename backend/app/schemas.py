@@ -66,3 +66,10 @@ class TenantStatusUpdate(BaseModel):
 class CustomerCreate(BaseModel):
     telegram_id: str = Field(min_length=1, max_length=32)
     display_name: str = Field(default="", max_length=120)
+
+
+class VPNUserCreate(BaseModel):
+    username: str = Field(pattern=r"^[a-zA-Z0-9_-]{3,48}$")
+    traffic_gb: int = Field(ge=1, le=5000)
+    expire_days: int = Field(ge=1, le=3650)
+    note: str = Field(default="", max_length=240)
