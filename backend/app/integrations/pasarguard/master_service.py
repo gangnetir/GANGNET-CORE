@@ -104,6 +104,18 @@ class MasterPasarGuardService:
             if identity.role is None or identity.role.id != role_id:
                 raise ValueError("Reseller credentials resolve to a different role")
 
+    async def cleanup_reseller_admin(self, *, admin_id: int, role_id: int, group_id: int) -> None:
+        async with self._master_client() as api:
+            for action in (
+                lambda: api.remove_admin_by_id(admin_id),
+                lambda: api.delete_role(role_id),
+                lambda: api.remove_group(group_id),
+            ):
+                try:
+                    await action()
+                except Exception:
+                    pass
+
     async def provision_reseller_admin(
         self, *, tenant_slug: str, admin_username: str, quota_bytes: int,
         inbound_tags: list[str],
