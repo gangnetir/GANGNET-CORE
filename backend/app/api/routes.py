@@ -17,7 +17,7 @@ from app.db import get_db
 from app.integrations.pasarguard.master_service import MasterPasarGuardService
 from app.integrations.pasarguard.tenant_service import TenantPasarGuardService
 from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, VPNAccount, Wallet
-from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantBrandUpdate, TenantCreate, TenantOut, TenantPricingUpdate, TenantStatusUpdate, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
+from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantBrandUpdate, TenantCreate, TenantOut, TenantPricingUpdate, TenantStatusUpdate, TenantPasarGuardProvision, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -185,6 +185,88 @@ async def credit_wallet(tenant_id: str, data: WalletCredit, db: DB, actor: Annot
     await db.commit()
     return {"tenant_id": tenant_id, "balance": str(wallet.balance)}
 
+
+
+
+
+@router.get("/master/pasarguard/inbounds", tags=["master"])
+async def list_pasarguard_inbounds(actor: Annotated[Principal, Depends(master_only)]):
+    settings = get_settings()
+    try:
+        async with PasarguardAPI(
+            base_url=settings.pasarguard_base_url,
+            api_key=settings.pasarguard_api_key,
+            verify=True,
+            timeout=settings.pasarguard_timeout_seconds,
+        ) as api:
+            return {"inbounds": await api.get_inbounds()}
+    except Exception as exc:
+        raise HTTPException(502, "Could not retrieve PasarGuard inbound tags") from exc
+
+
+@router.post("/master/tenants/{tenant_id}/provision", tags=["master"])
+async def provision_tenant_pasarguard(
+    tenant_id: str,
+    data: TenantPasarGuardProvision,
+    db: DB,
+    actor: Annotated[Principal, Depends(master_only)],
+):
+    tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+    if tenant is None:
+        raise HTTPException(404, "Tenant not found")
+    if tenant.pg_admin_id or tenant.pg_role_id or tenant.pg_group_id:
+        raise HTTPException(409, "This tenant already has PasarGuard resources linked")
+    settings = get_settings()
+    service = MasterPasarGuardService(
+        base_url=settings.pasarguard_base_url or "",
+        api_key=settings.pasarguard_api_key or "",
+        timeout=settings.pasarguard_timeout_seconds,
+    )
+    try:
+        provisioned = await service.provision_reseller_admin(
+            tenant_slug=tenant.slug,
+            admin_username=data.admin_username,
+            quota_bytes=tenant.quota_bytes,
+            inbound_tags=data.inbound_tags,
+        )
+    except Exception as exc:
+        await db.rollback()
+        raise HTTPException(502, "PasarGuard reseller provisioning failed; no activation was performed") from exc
+
+    tenant.pg_admin_id = provisioned.admin_id
+    tenant.pg_admin_username = provisioned.admin_username
+    tenant.pg_role_id = provisioned.role_id
+    tenant.pg_group_id = provisioned.group_id
+    tenant.pg_password_ciphertext = _fernet().encrypt(provisioned.admin_password.encode()).decode()
+    tenant.status = "active"
+    db.add(AuditEvent(
+        actor_role=actor.role,
+        action="pasarguard.reseller_provisioned",
+        tenant_id=tenant_id,
+        target_id=str(provisioned.admin_id),
+    ))
+    try:
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        await service.cleanup_reseller_admin(
+            admin_id=provisioned.admin_id,
+            role_id=provisioned.role_id,
+            group_id=provisioned.group_id,
+        )
+        raise HTTPException(500, "Local provisioning record failed; remote cleanup was attempted") from exc
+
+    return {
+        "tenant_id": tenant_id,
+        "status": "active",
+        "admin_id": provisioned.admin_id,
+        "admin_username": provisioned.admin_username,
+        "admin_password": provisioned.admin_password,
+        "role_id": provisioned.role_id,
+        "group_id": provisioned.group_id,
+        "inbound_tags": data.inbound_tags,
+        "password_notice": "This password is shown once. Store it securely.",
+    }
 
 
 @router.put("/master/tenants/{tenant_id}/pasarguard-admin", tags=["master"])
