@@ -14,8 +14,8 @@ from app.api.deps import Principal, master_only, tenant_only
 from app.core.auth import create_access_token, verify_password
 from app.core.config import get_settings
 from app.db import get_db
-from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, Wallet
-from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantCreate, TenantOut, TenantStatusUpdate, TokenOut, WalletCredit, WalletDebit
+from app.integrations.pasarguard.tenant_service import TenantPasarGuardService\nfrom app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, VPNAccount, Wallet
+from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantCreate, TenantOut, TenantStatusUpdate, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -184,6 +184,78 @@ async def debit_wallet(data: WalletDebit, db: DB, actor: Annotated[Principal, De
     db.add(AuditEvent(actor_role=actor.role, action="wallet.debited", tenant_id=actor.tenant_id))
     await db.commit()
     return {"tenant_id": actor.tenant_id, "balance": str(wallet.balance)}
+
+
+@router.post("/reseller/users", tags=["reseller"])
+async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principal, Depends(tenant_only)]):
+    tenant = await db.get(Tenant, actor.tenant_id)
+    if tenant is None or tenant.status != "active":
+        raise HTTPException(403, "Tenant is unavailable")
+    if not tenant.pg_admin_username or not tenant.pg_password_ciphertext or not tenant.pg_group_id or not tenant.pg_role_id:
+        raise HTTPException(409, "This reseller has no linked restricted PasarGuard admin account")
+    existing = await db.scalar(select(VPNAccount.id).where(
+        VPNAccount.tenant_id == actor.tenant_id, VPNAccount.username == data.username
+    ))
+    if existing:
+        raise HTTPException(409, "Username already exists in this reseller account")
+    settings = get_settings()
+    if not settings.pasarguard_base_url:
+        raise HTTPException(503, "Central PasarGuard URL is not configured")
+    try:
+        password = _fernet().decrypt(tenant.pg_password_ciphertext.encode()).decode()
+        service = TenantPasarGuardService(
+            base_url=settings.pasarguard_base_url,
+            username=tenant.pg_admin_username,
+            password=password,
+            timeout=settings.pasarguard_timeout_seconds,
+        )
+        created = await service.create_user(
+            username=data.username,
+            traffic_gb=data.traffic_gb,
+            expire_days=data.expire_days,
+            note=data.note,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # Do not expose upstream response bodies, credentials, or tokens to reseller bots.
+        raise HTTPException(502, "PasarGuard user provisioning failed") from exc
+    account = VPNAccount(
+        tenant_id=actor.tenant_id,
+        pg_user_id=created.id,
+        username=created.username,
+        data_limit_bytes=created.data_limit_bytes,
+        expire_at=created.expire_at,
+        subscription_url_ciphertext=_fernet().encrypt(created.subscription_url.encode()).decode(),
+    )
+    db.add(account)
+    db.add(AuditEvent(actor_role=actor.role, action="vpn_user.created", tenant_id=actor.tenant_id, target_id=account.id))
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, "Account record already exists; check PasarGuard before retrying")
+    return {
+        "id": account.id,
+        "username": account.username,
+        "traffic_gb": data.traffic_gb,
+        "expire_days": data.expire_days,
+        "subscription_url": created.subscription_url,
+    }
+
+
+@router.get("/reseller/users", tags=["reseller"])
+async def list_vpn_users(db: DB, actor: Annotated[Principal, Depends(tenant_only)]):
+    rows = (await db.scalars(select(VPNAccount).where(
+        VPNAccount.tenant_id == actor.tenant_id
+    ).order_by(VPNAccount.created_at.desc()))).all()
+    return [{
+        "id": row.id,
+        "username": row.username,
+        "pg_user_id": row.pg_user_id,
+        "data_limit_bytes": row.data_limit_bytes,
+        "expire_at": row.expire_at,
+    } for row in rows]
 
 
 @router.get("/reseller/me", tags=["reseller"])
