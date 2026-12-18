@@ -6,6 +6,36 @@ BACKEND_DIR="$ROOT_DIR/backend"
 cd "$BACKEND_DIR"
 
 fail() { printf '\n[خطا] %s\n' "$1" >&2; exit 1; }
+ENV_BACKUP=""
+restore_env_on_failure() {
+  status=$?
+  if [[ $status -ne 0 && -n "$ENV_BACKUP" && -f "$ENV_BACKUP" ]]; then
+    cp -p "$ENV_BACKUP" "$ENV_FILE"
+    printf '\nتنظیمات قبلی به‌دلیل شکست نصب بازیابی شد.\n' >&2
+  fi
+  exit "$status"
+}
+trap restore_env_on_failure EXIT
+normalize_pg_url() {
+  PG_URL_INPUT="$1" python3 - <<'PY'
+import os, sys
+from urllib.parse import urlsplit, urlunsplit
+value = os.environ["PG_URL_INPUT"].strip().rstrip("/")
+try:
+    parsed = urlsplit(value)
+    local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    if not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError
+    if parsed.scheme != "https" and not local_http:
+        raise ValueError
+    if parsed.path not in {"", "/"}:
+        raise ValueError
+    print(urlunsplit((parsed.scheme, parsed.netloc, "", "", "")))
+except Exception:
+    print("آدرس باید ریشه پنل با HTTPS باشد؛ مسیرهایی مثل /dashboard/#/ مجاز نیستند.", file=sys.stderr)
+    sys.exit(2)
+PY
+}
 command -v docker >/dev/null 2>&1 || fail "Docker نصب نیست. ابتدا Docker Engine و افزونه Docker Compose را نصب کنید."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose در دسترس نیست."
 command -v openssl >/dev/null 2>&1 || fail "openssl نصب نیست."
@@ -25,6 +55,9 @@ if [[ -f "$ENV_FILE" ]]; then
     read -r -p 'آدرس پایه پنل (مثال https://sub.gangnet.ir): ' PG_BASE_URL
     read -r -s -p 'PasarGuard API Key: ' PG_API_KEY; printf '\n'
     [[ -n "$PG_BASE_URL" && -n "$PG_API_KEY" ]] || fail "آدرس و API Key الزامی هستند."
+    PG_BASE_URL="$(normalize_pg_url "$PG_BASE_URL")" || fail "آدرس پایه PasarGuard معتبر نیست."
+    ENV_BACKUP="$ENV_FILE.backup.$(date +%Y%m%d%H%M%S)"
+    cp -p "$ENV_FILE" "$ENV_BACKUP"
     PG_BASE_URL="$PG_BASE_URL" PG_API_KEY="$PG_API_KEY" ENV_FILE="$ENV_FILE" python3 - <<'PY'
 import json, os
 from pathlib import Path
@@ -55,6 +88,7 @@ else
   printf '\n--- تنظیم اتصال مرکزی PasarGuard ---\n'
   read -r -p 'آدرس پایه پنل [https://sub.gangnet.ir]: ' PG_BASE_URL
   PG_BASE_URL="${PG_BASE_URL:-https://sub.gangnet.ir}"
+  PG_BASE_URL="$(normalize_pg_url "$PG_BASE_URL")" || fail "آدرس پایه PasarGuard معتبر نیست."
   read -r -s -p 'PasarGuard API Key: ' PG_API_KEY; printf '\n'
   [[ -n "$PG_API_KEY" ]] || fail "API Key نمی‌تواند خالی باشد."
 
@@ -121,6 +155,11 @@ docker compose run --rm --no-deps api python -m app.tools.verify_pasarguard
 
 printf '\n[4/4] راه‌اندازی سرویس‌ها...\n'
 docker compose up -d --build
+
+if [[ -n "$ENV_BACKUP" ]]; then
+  rm -f "$ENV_BACKUP"
+  ENV_BACKUP=""
+fi
 
 printf '\n[موفق] GANGNET CORE اجرا شد.\n'
 printf 'وضعیت سرویس‌ها:\n'
