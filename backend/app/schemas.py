@@ -65,7 +65,6 @@ class PasarGuardAdminLink(BaseModel):
     admin_password: str = Field(min_length=12, max_length=200)
     role_id: int = Field(gt=0)
     group_id: int = Field(gt=0)
-    scope_verified: bool = False
 
 
 class TenantBrandUpdate(BaseModel):
