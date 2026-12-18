@@ -15,7 +15,7 @@ from app.core.auth import create_access_token, verify_password
 from app.core.config import get_settings
 from app.db import get_db
 from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, Wallet
-from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, TenantCreate, TenantOut, TenantStatusUpdate, TokenOut, WalletCredit, WalletDebit
+from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantCreate, TenantOut, TenantStatusUpdate, TokenOut, WalletCredit, WalletDebit
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -134,6 +134,26 @@ async def credit_wallet(tenant_id: str, data: WalletCredit, db: DB, actor: Annot
     await db.commit()
     return {"tenant_id": tenant_id, "balance": str(wallet.balance)}
 
+
+
+@router.put("/master/tenants/{tenant_id}/pasarguard-admin", tags=["master"])
+async def attach_pasarguard_admin(tenant_id: str, data: PasarGuardAdminLink, db: DB, actor: Annotated[Principal, Depends(master_only)]):
+    tenant = await db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(404, "Tenant not found")
+    tenant.pg_admin_id = data.admin_id
+    tenant.pg_admin_username = data.admin_username
+    tenant.pg_role_id = data.role_id
+    tenant.pg_group_id = data.group_id
+    tenant.pg_password_ciphertext = _fernet().encrypt(data.admin_password.encode()).decode()
+    tenant.status = "active"
+    db.add(AuditEvent(actor_role=actor.role, action="pasarguard.reseller_admin_linked", tenant_id=tenant_id, target_id=str(data.admin_id)))
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, "PasarGuard admin ID or username is already linked")
+    return {"tenant_id": tenant_id, "status": "active", "pasarguard_admin_id": data.admin_id, "role_id": data.role_id, "group_id": data.group_id}
 
 
 @router.patch("/master/tenants/{tenant_id}/status", tags=["master"])
