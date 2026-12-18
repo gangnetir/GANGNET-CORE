@@ -58,7 +58,13 @@ class TenantPasarGuardService:
                     raise RuntimeError("PasarGuard did not confirm the exact tenant group assignment")
 
         if not user.subscription_url:
-            raise RuntimeError("PasarGuard did not return a subscription URL")
+            try:
+                await self.delete_user(user_id=int(user.id))
+            except Exception as exc:
+                raise RuntimeError(
+                    "PasarGuard created a user without a subscription URL and cleanup failed"
+                ) from exc
+            raise RuntimeError("PasarGuard did not return a subscription URL; created user was removed")
         return CreatedVPNUser(
             id=int(user.id),
             username=user.username,
