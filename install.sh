@@ -145,7 +145,14 @@ import json, os
 from pathlib import Path
 p = Path(os.environ["ENV_FILE"])
 lines = p.read_text().splitlines()
-lines.append("MASTER_TELEGRAM_ADMIN_IDS=" + json.dumps(os.environ["MASTER_TELEGRAM_ADMIN_IDS"]))
+key = "MASTER_TELEGRAM_ADMIN_IDS"
+value = key + "=" + json.dumps(os.environ["MASTER_TELEGRAM_ADMIN_IDS"])
+for index, line in enumerate(lines):
+    if line.startswith(key + "="):
+        lines[index] = value
+        break
+else:
+    lines.append(value)
 p.write_text("\n".join(lines) + "\n")
 p.chmod(0o600)
 PY
