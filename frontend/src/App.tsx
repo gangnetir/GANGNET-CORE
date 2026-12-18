@@ -34,6 +34,7 @@ function App() {
   const [brandForm, setBrandForm] = useState({ brand_name: "", brand_color: "#0B1220", logo_url: "" });
   const [pgForm, setPgForm] = useState({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "", scope_verified: false });
   const [botToken, setBotToken] = useState("");
+  const [walletForm, setWalletForm] = useState({ amount: "", description: "" });
 
   const refreshMaster = useCallback(async (auth: string) => {
     const data = await api<Tenant[]>("/master/tenants", auth);
@@ -132,6 +133,21 @@ function App() {
       await refreshMaster(token);
       setPgForm({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "", scope_verified: false });
       setNotice("حساب نمایندگی به GANGNET متصل شد. قبل از استفاده، محدودیت Role و Group را در PasarGuard بررسی کن.");
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  async function creditWallet(event: FormEvent) {
+    event.preventDefault(); if (!selectedTenant) return;
+    setBusy(true); setError("");
+    try {
+      await post(`/master/tenants/${selectedTenant}/wallet/credit`, {
+        amount: walletForm.amount,
+        reference: `master-credit-${crypto.randomUUID()}`,
+        description: walletForm.description,
+      }, token);
+      setWalletForm({ amount: "", description: "" });
+      setNotice("کیف پول نمایندگی شارژ شد.");
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -247,6 +263,13 @@ function App() {
             <form onSubmit={savePrice}><label>قیمت هر گیگابایت (تومان)</label><input type="number" min="0" step="0.01" value={priceValue} onChange={e=>setPriceValue(e.target.value)} /><button className="primary">ذخیره قیمت</button></form>
             <form onSubmit={saveBrand}><label>نام برند</label><input required value={brandForm.brand_name} onChange={e=>setBrandForm({...brandForm,brand_name:e.target.value})}/><label>رنگ اصلی</label><input value={brandForm.brand_color} onChange={e=>setBrandForm({...brandForm,brand_color:e.target.value})}/><label>آدرس لوگو</label><input value={brandForm.logo_url} onChange={e=>setBrandForm({...brandForm,logo_url:e.target.value})}/><button className="primary">ذخیره برند</button></form>
           </div>
+          <div className="divider" />
+          <h3>شارژ کیف پول نمایندگی</h3>
+          <form className="form-grid" onSubmit={creditWallet}>
+            <div><label>مبلغ (تومان)</label><input type="number" min="1" step="0.01" required value={walletForm.amount} onChange={e=>setWalletForm({...walletForm,amount:e.target.value})}/></div>
+            <div><label>توضیحات</label><input value={walletForm.description} onChange={e=>setWalletForm({...walletForm,description:e.target.value})}/></div>
+            <button className="primary" disabled={busy}>شارژ کیف پول</button>
+          </form>
           <div className="divider" />
           <h3>اتصال ربات اختصاصی نمایندگی</h3>
           <form className="form-grid" onSubmit={registerBot}>
