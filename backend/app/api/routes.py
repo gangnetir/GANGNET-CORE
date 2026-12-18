@@ -192,8 +192,21 @@ async def attach_pasarguard_admin(tenant_id: str, data: PasarGuardAdminLink, db:
     tenant = await db.get(Tenant, tenant_id)
     if tenant is None:
         raise HTTPException(404, "Tenant not found")
-    if not data.scope_verified:
-        raise HTTPException(409, "Confirm that this PasarGuard role is restricted to this reseller only")
+    settings = get_settings()
+    try:
+        await MasterPasarGuardService(
+            base_url=settings.pasarguard_base_url or "",
+            api_key=settings.pasarguard_api_key or "",
+            timeout=settings.pasarguard_timeout_seconds,
+        ).verify_reseller_admin(
+            admin_id=data.admin_id,
+            admin_username=data.admin_username,
+            admin_password=data.admin_password,
+            role_id=data.role_id,
+            group_id=data.group_id,
+        )
+    except Exception as exc:
+        raise HTTPException(409, "PasarGuard admin credentials or tenant role/group scope could not be verified") from exc
     tenant.pg_admin_id = data.admin_id
     tenant.pg_admin_username = data.admin_username
     tenant.pg_role_id = data.role_id
