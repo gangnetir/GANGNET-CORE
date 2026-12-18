@@ -39,6 +39,7 @@ class BotCredential(Base):
     token_ciphertext: Mapped[str] = mapped_column(Text)
     token_fingerprint: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    allowed_telegram_ids: Mapped[str] = mapped_column(Text, default="[]")
 
 
 class Customer(Base):
