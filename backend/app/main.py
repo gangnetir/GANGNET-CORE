@@ -22,6 +22,10 @@ def validate_production_settings() -> None:
         raise RuntimeError("MASTER_BOT_TOKEN is required for the master Telegram bot")
     if not settings.pasarguard_base_url:
         raise RuntimeError("PASARGUARD_BASE_URL is required")
+    if not settings.pasarguard_api_key:
+        raise RuntimeError("PASARGUARD_API_KEY is required in production")
+    if not settings.pasarguard_base_url.startswith("https://"):
+        raise RuntimeError("PASARGUARD_BASE_URL must use HTTPS in production")
     if not settings.fernet_key:
         raise RuntimeError("FERNET_KEY is required in production")
     try:
