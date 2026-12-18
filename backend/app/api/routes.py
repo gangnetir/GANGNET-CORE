@@ -1,20 +1,46 @@
+import hmac
 from decimal import Decimal
 from typing import Annotated
 
+import httpx
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Principal, master_only, tenant_only
-from app.core.auth import create_access_token
+from app.core.auth import create_access_token, verify_password
 from app.core.config import get_settings
 from app.db import get_db
-from app.models import AuditEvent, Customer, LedgerEntry, Tenant, Wallet
-from app.schemas import CustomerCreate, LoginIn, TenantCreate, TenantOut, TokenOut, WalletCredit
+from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, Wallet
+from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, TenantCreate, TenantOut, TokenOut, WalletCredit
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
+
+
+def _fernet() -> Fernet:
+    key = get_settings().fernet_key
+    if not key:
+        raise HTTPException(503, "FERNET_KEY is not configured")
+    try:
+        return Fernet(key.encode())
+    except Exception as exc:
+        raise HTTPException(503, "FERNET_KEY is invalid") from exc
+
+
+async def _telegram_bot_identity(token: str) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            response = await client.get(f"https://api.telegram.org/bot{token}/getMe")
+            response.raise_for_status()
+            payload = response.json()
+        if not payload.get("ok") or not payload.get("result", {}).get("is_bot"):
+            raise ValueError("Telegram rejected bot token")
+        return payload["result"]
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        raise HTTPException(422, "Telegram bot token could not be verified") from exc
 
 
 @router.post("/auth/master", response_model=TokenOut, tags=["auth"])
@@ -22,10 +48,28 @@ async def master_login(data: LoginIn):
     settings = get_settings()
     if not settings.master_username or not settings.master_password_hash:
         raise HTTPException(503, "Master credentials are not configured")
-    from app.core.auth import verify_password
     if data.username != settings.master_username or not verify_password(data.password, settings.master_password_hash):
         raise HTTPException(401, "Invalid credentials")
     return TokenOut(access_token=create_access_token(data.username, "master"))
+
+
+@router.post("/auth/bot", response_model=TokenOut, tags=["auth"])
+async def bot_login(data: BotLogin, db: DB):
+    settings = get_settings()
+    if settings.master_bot_token and hmac.compare_digest(data.bot_token, settings.master_bot_token):
+        return TokenOut(access_token=create_access_token("master-bot", "master"))
+    rows = (await db.scalars(select(BotCredential).where(BotCredential.is_active.is_(True), BotCredential.role == "reseller"))).all()
+    cipher = _fernet()
+    for row in rows:
+        try:
+            stored = cipher.decrypt(row.token_ciphertext.encode()).decode()
+        except (InvalidToken, ValueError):
+            continue
+        if hmac.compare_digest(data.bot_token, stored):
+            tenant = await db.get(Tenant, row.tenant_id)
+            if tenant is not None and tenant.status == "active":
+                return TokenOut(access_token=create_access_token(f"bot:{row.id}", "reseller", tenant.id))
+    raise HTTPException(401, "Unknown or inactive bot")
 
 
 @router.post("/master/tenants", response_model=TenantOut, tags=["master"])
@@ -46,8 +90,28 @@ async def create_tenant(data: TenantCreate, db: DB, actor: Annotated[Principal, 
 
 @router.get("/master/tenants", tags=["master"])
 async def list_tenants(db: DB, actor: Annotated[Principal, Depends(master_only)]):
-    rows = (await db.scalars(select(Tenant).order_by(Tenant.created_at.desc()))).all()
-    return rows
+    return (await db.scalars(select(Tenant).order_by(Tenant.created_at.desc()))).all()
+
+
+@router.post("/master/tenants/{tenant_id}/bot", tags=["master"])
+async def register_reseller_bot(tenant_id: str, data: BotRegister, db: DB, actor: Annotated[Principal, Depends(master_only)]):
+    tenant = await db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(404, "Tenant not found")
+    identity = await _telegram_bot_identity(data.bot_token)
+    existing = await db.scalar(select(BotCredential).where(BotCredential.tenant_id == tenant_id, BotCredential.role == "reseller"))
+    if existing:
+        existing.token_ciphertext = _fernet().encrypt(data.bot_token.encode()).decode()
+        existing.is_active = True
+        bot_id = existing.id
+    else:
+        record = BotCredential(tenant_id=tenant_id, role="reseller", token_ciphertext=_fernet().encrypt(data.bot_token.encode()).decode())
+        db.add(record)
+        await db.flush()
+        bot_id = record.id
+    db.add(AuditEvent(actor_role=actor.role, action="reseller_bot.registered", tenant_id=tenant_id, target_id=bot_id))
+    await db.commit()
+    return {"tenant_id": tenant_id, "bot_id": bot_id, "bot_username": identity.get("username"), "status": "registered"}
 
 
 @router.post("/master/tenants/{tenant_id}/wallet/credit", tags=["master"])
@@ -71,7 +135,7 @@ async def reseller_me(db: DB, actor: Annotated[Principal, Depends(tenant_only)])
     if tenant is None or tenant.status != "active":
         raise HTTPException(403, "Tenant is unavailable")
     wallet = await db.scalar(select(Wallet).where(Wallet.tenant_id == actor.tenant_id))
-    return {"tenant": TenantOut.model_validate(tenant, from_attributes=True), "wallet_balance": str(wallet.balance if wallet else 0)}
+    return {"tenant": TenantOut.model_validate(tenant), "wallet_balance": str(wallet.balance if wallet else 0)}
 
 
 @router.post("/reseller/customers", tags=["reseller"])
