@@ -16,7 +16,7 @@ from app.core.config import get_settings
 from app.db import get_db
 from app.integrations.pasarguard.tenant_service import TenantPasarGuardService
 from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, VPNAccount, Wallet
-from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantCreate, TenantOut, TenantStatusUpdate, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
+from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantCreate, TenantOut, TenantPricingUpdate, TenantStatusUpdate, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
 
 router = APIRouter()
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -76,7 +76,7 @@ async def bot_login(data: BotLogin, db: DB):
 
 @router.post("/master/tenants", response_model=TenantOut, tags=["master"])
 async def create_tenant(data: TenantCreate, db: DB, actor: Annotated[Principal, Depends(master_only)]):
-    tenant = Tenant(slug=data.slug, name=data.name, quota_bytes=data.quota_bytes)
+    tenant = Tenant(slug=data.slug, name=data.name, quota_bytes=data.quota_bytes, price_per_gb=data.price_per_gb)
     db.add(tenant)
     await db.flush()
     db.add(Wallet(tenant_id=tenant.id, balance=Decimal("0")))
@@ -88,6 +88,17 @@ async def create_tenant(data: TenantCreate, db: DB, actor: Annotated[Principal, 
         raise HTTPException(409, "Tenant slug already exists")
     await db.refresh(tenant)
     return tenant
+
+
+@router.patch("/master/tenants/{tenant_id}/pricing", tags=["master"])
+async def update_tenant_pricing(tenant_id: str, data: TenantPricingUpdate, db: DB, actor: Annotated[Principal, Depends(master_only)]):
+    tenant = await db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(404, "Tenant not found")
+    tenant.price_per_gb = data.price_per_gb
+    db.add(AuditEvent(actor_role=actor.role, action="tenant.pricing_updated", tenant_id=tenant_id))
+    await db.commit()
+    return {"tenant_id": tenant_id, "price_per_gb": str(tenant.price_per_gb)}
 
 
 @router.get("/master/tenants", response_model=list[TenantOut], tags=["master"])
@@ -280,7 +291,7 @@ async def reseller_me(db: DB, actor: Annotated[Principal, Depends(tenant_only)])
     if tenant is None or tenant.status != "active":
         raise HTTPException(403, "Tenant is unavailable")
     wallet = await db.scalar(select(Wallet).where(Wallet.tenant_id == actor.tenant_id))
-    return {"tenant": TenantOut.model_validate(tenant), "wallet_balance": str(wallet.balance if wallet else 0)}
+    return {"tenant": {"id": tenant.id, "slug": tenant.slug, "name": tenant.name, "status": tenant.status, "quota_bytes": tenant.quota_bytes, "price_per_gb": str(tenant.price_per_gb)}, "wallet_balance": str(wallet.balance if wallet else 0)}
 
 
 @router.post("/reseller/customers", tags=["reseller"])
