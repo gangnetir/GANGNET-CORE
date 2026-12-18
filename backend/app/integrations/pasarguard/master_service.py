@@ -59,6 +59,10 @@ class MasterPasarGuardService:
             timeout=self.timeout,
         )
 
+    async def list_inbounds(self) -> list[str]:
+        async with self._master_client() as api:
+            return await api.get_inbounds()
+
     async def verify_connection(self) -> PasarGuardConnection:
         async with self._master_client() as api:
             admin = await api.get_current_admin()
@@ -130,6 +134,9 @@ class MasterPasarGuardService:
         password = secrets.token_urlsafe(24)
         group_id = role_id = admin_id = None
         async with self._master_client() as api:
+            master_admin = await api.get_current_admin()
+            if not master_admin.is_sudo:
+                raise ValueError("Central PasarGuard API credential must belong to a sudo admin")
             available_tags = set(await api.get_inbounds())
             if not set(selected_tags).issubset(available_tags):
                 raise ValueError("One or more selected inbound tags do not exist on PasarGuard")
