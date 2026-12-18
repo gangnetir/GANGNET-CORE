@@ -32,7 +32,7 @@ function App() {
   const [selectedTenant, setSelectedTenant] = useState("");
   const [priceValue, setPriceValue] = useState("0");
   const [brandForm, setBrandForm] = useState({ brand_name: "", brand_color: "#0B1220", logo_url: "" });
-  const [pgForm, setPgForm] = useState({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "" });
+  const [pgForm, setPgForm] = useState({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "", scope_verified: false });
 
   const refreshMaster = useCallback(async (auth: string) => {
     const data = await api<Tenant[]>("/master/tenants", auth);
@@ -126,10 +126,10 @@ function App() {
     try {
       await put(`/master/tenants/${selectedTenant}/pasarguard-admin`, {
         admin_id: Number(pgForm.admin_id), admin_username: pgForm.admin_username,
-        admin_password: pgForm.admin_password, role_id: Number(pgForm.role_id), group_id: Number(pgForm.group_id),
+        admin_password: pgForm.admin_password, role_id: Number(pgForm.role_id), group_id: Number(pgForm.group_id), scope_verified: pgForm.scope_verified,
       }, token);
       await refreshMaster(token);
-      setPgForm({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "" });
+      setPgForm({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "", scope_verified: false });
       setNotice("حساب نمایندگی به GANGNET متصل شد. قبل از استفاده، محدودیت Role و Group را در PasarGuard بررسی کن.");
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -244,6 +244,7 @@ function App() {
             <div><label>رمز عبور Admin</label><input type="password" required value={pgForm.admin_password} onChange={e=>setPgForm({...pgForm,admin_password:e.target.value})}/></div>
             <div><label>Role ID</label><input type="number" required value={pgForm.role_id} onChange={e=>setPgForm({...pgForm,role_id:e.target.value})}/></div>
             <div><label>Group ID</label><input type="number" required value={pgForm.group_id} onChange={e=>setPgForm({...pgForm,group_id:e.target.value})}/></div>
+            <label className="scope-confirm"><input type="checkbox" required checked={pgForm.scope_verified} onChange={e=>setPgForm({...pgForm,scope_verified:e.target.checked})}/> تأیید می‌کنم Role این نماینده فقط به کاربران خودش و Group اختصاصی خودش دسترسی دارد.</label>
             <button className="primary" disabled={busy}>ثبت اتصال نمایندگی</button>
           </form>
         </section>}
