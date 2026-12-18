@@ -1,4 +1,5 @@
 import hmac
+import hashlib
 from decimal import Decimal
 from typing import Annotated
 
@@ -99,13 +100,18 @@ async def register_reseller_bot(tenant_id: str, data: BotRegister, db: DB, actor
     if tenant is None:
         raise HTTPException(404, "Tenant not found")
     identity = await _telegram_bot_identity(data.bot_token)
+    fingerprint = hashlib.sha256(data.bot_token.encode()).hexdigest()
+    duplicate = await db.scalar(select(BotCredential).where(BotCredential.token_fingerprint == fingerprint, BotCredential.tenant_id != tenant_id))
+    if duplicate:
+        raise HTTPException(409, "This Telegram bot is already assigned to another tenant")
     existing = await db.scalar(select(BotCredential).where(BotCredential.tenant_id == tenant_id, BotCredential.role == "reseller"))
     if existing:
         existing.token_ciphertext = _fernet().encrypt(data.bot_token.encode()).decode()
+        existing.token_fingerprint = fingerprint
         existing.is_active = True
         bot_id = existing.id
     else:
-        record = BotCredential(tenant_id=tenant_id, role="reseller", token_ciphertext=_fernet().encrypt(data.bot_token.encode()).decode())
+        record = BotCredential(tenant_id=tenant_id, role="reseller", token_ciphertext=_fernet().encrypt(data.bot_token.encode()).decode(), token_fingerprint=fingerprint)
         db.add(record)
         await db.flush()
         bot_id = record.id
