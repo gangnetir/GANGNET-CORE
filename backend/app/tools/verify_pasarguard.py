@@ -20,6 +20,9 @@ async def main() -> int:
     except Exception:
         print("ERROR: PasarGuard connection check failed. Verify URL, API key, TLS and API-key permissions.", file=sys.stderr)
         return 1
+    if not result.is_sudo:
+        print("ERROR: The configured PasarGuard API key must belong to a sudo administrator.", file=sys.stderr)
+        return 1
     print("PasarGuard connection: OK")
     print(f"OpenAPI version: {result.panel_version}")
     print(f"Admin username: {result.admin_username}")
