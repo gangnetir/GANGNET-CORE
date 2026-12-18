@@ -1,26 +1,66 @@
-# GANGNET CORE — Backend
+# GANGNET CORE Backend
 
-Initial backend foundation for the GANGNET multi-tenant PasarGuard reseller platform.
+Backend foundation for the GANGNET central control plane.
 
-## Local setup
+## Target architecture
 
-```bash
+- One central PasarGuard installation is owned by GANGNET.
+- Master Bot and master API credentials operate the central installation through the backend.
+- Every reseller receives a distinct PasarGuard admin identity, a restricted role, and an isolated group/resource boundary on that same installation. This is not a separate PasarGuard installation.
+- Each reseller bot has its own Telegram token. Tokens are verified with Telegram and stored encrypted with Fernet.
+- A reseller bot exchanges its token for a short-lived GANGNET JWT. Tenant identity is derived from that verified bot record, never from caller-supplied tenant IDs.
+- Customer, wallet, ledger, and audit records are tenant-scoped.
+
+## API currently implemented
+
+- `POST /api/v1/auth/master` — master username/password login.
+- `POST /api/v1/auth/bot` — exchange master or registered reseller bot token for JWT.
+- `POST /api/v1/master/tenants` — create tenant and initial wallet.
+- `GET /api/v1/master/tenants` — list tenants.
+- `POST /api/v1/master/tenants/{tenant_id}/bot` — verify and register/rotate reseller bot token.
+- `POST /api/v1/master/tenants/{tenant_id}/wallet/credit` — credit wallet with unique ledger reference.
+- `GET /api/v1/reseller/me` — current tenant and wallet.
+- `GET/POST /api/v1/reseller/customers` — tenant-scoped customer management.
+
+## Local development (Windows PowerShell)
+
+```powershell
 cd backend
-python -m venv .venv
-# Windows PowerShell:
+py -3.12 -m venv .venv
 .venv\\Scripts\\Activate.ps1
-# Linux/macOS:
-# source .venv/bin/activate
 pip install -r requirements.txt
+Copy-Item .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Health check: `GET http://127.0.0.1:8000/health`
+Development mode creates tables automatically. Production uses Alembic:
 
-## Security boundary
+```powershell
+alembic upgrade head
+```
 
-- Reseller-facing services must call the GANGNET backend, never PasarGuard directly.
-- Tenant identity must be derived from authenticated server-side claims, not trusted request fields.
-- Every tenant-owned database query must be tenant-scoped.
-- Never commit real credentials or production secrets.
-- PasarGuard endpoint paths and payloads remain disabled until verified against the deployed API version.
+## Secret setup
+
+Generate a Fernet key:
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Generate a master password hash:
+```powershell
+python -c "from pwdlib import PasswordHash; print(PasswordHash.recommended().hash('REPLACE-WITH-A-LONG-UNIQUE-PASSWORD'))"
+```
+
+Store these values in `.env` as `FERNET_KEY` and `MASTER_PASSWORD_HASH`. Also set `MASTER_USERNAME`, `MASTER_BOT_TOKEN`, and a cryptographically random `SECRET_KEY`. Never commit `.env`.
+
+## Deployment
+
+- Configure a strong PostgreSQL password and all application secrets.
+- Set `ENVIRONMENT=production`.
+- Run migrations before starting the API.
+- Run behind a TLS reverse proxy; the compose file binds the API to localhost.
+- Do not expose PostgreSQL publicly.
+
+## Remaining integration work
+
+The tenant, auth, wallet, customer, bot-registration and audit foundations are committed. Automatic PasarGuard admin/role/group provisioning, reseller panel credential delivery, user subscription lifecycle, wallet debit/hold/refund, payment settlement, webhook/polling bot workers, frontend, and end-to-end tests against the live panel are not complete yet. The PasarGuard adapter must target the exact installed panel API version and verify that each reseller role is limited to its own users/groups before tenant status can be set active.
