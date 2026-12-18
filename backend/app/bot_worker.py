@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.db import SessionLocal
-from app.models import BotCredential
+from app.models import BotCredential, Tenant
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("gangnet.bot-worker")
@@ -28,7 +28,7 @@ async def load_bot_tokens() -> list[str]:
         return tokens
     cipher = Fernet(settings.fernet_key.encode())
     async with SessionLocal() as db:
-        rows = (await db.scalars(select(BotCredential).where(BotCredential.is_active.is_(True)))).all()
+        rows = (await db.scalars(select(BotCredential).join(Tenant, Tenant.id == BotCredential.tenant_id).where(BotCredential.is_active.is_(True), Tenant.status == "active"))).all()
         for row in rows:
             try:
                 tokens.append(cipher.decrypt(row.token_ciphertext.encode()).decode())
