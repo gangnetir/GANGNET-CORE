@@ -14,6 +14,7 @@ from app.api.deps import Principal, master_only, tenant_only
 from app.core.auth import create_access_token, verify_password
 from app.core.config import get_settings
 from app.db import get_db
+from app.integrations.pasarguard.master_service import MasterPasarGuardService
 from app.integrations.pasarguard.tenant_service import TenantPasarGuardService
 from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, VPNAccount, Wallet
 from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantBrandUpdate, TenantCreate, TenantOut, TenantPricingUpdate, TenantStatusUpdate, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
@@ -76,6 +77,28 @@ async def bot_login(data: BotLogin, db: DB):
             if tenant is not None and tenant.status == "active":
                 return TokenOut(access_token=create_access_token(f"bot:{row.id}", "reseller", tenant.id))
     raise HTTPException(401, "Unknown or inactive bot")
+
+@router.get("/master/pasarguard/connection", tags=["master"])
+async def verify_pasarguard_connection(actor: Annotated[Principal, Depends(master_only)]):
+    settings = get_settings()
+    if not settings.pasarguard_base_url or not settings.pasarguard_api_key:
+        raise HTTPException(503, "PasarGuard base URL or API key is not configured")
+    try:
+        result = await MasterPasarGuardService(
+            base_url=settings.pasarguard_base_url,
+            api_key=settings.pasarguard_api_key,
+            timeout=settings.pasarguard_timeout_seconds,
+        ).verify_connection()
+    except Exception as exc:
+        # Never expose upstream response bodies or credentials to API clients.
+        raise HTTPException(502, "PasarGuard API connection verification failed") from exc
+    return {
+        "connected": True,
+        "panel_version": result.panel_version,
+        "admin_username": result.admin_username,
+        "is_sudo": result.is_sudo,
+    }
+
 
 @router.post("/master/tenants", response_model=TenantOut, tags=["master"])
 async def create_tenant(data: TenantCreate, db: DB, actor: Annotated[Principal, Depends(master_only)]):
@@ -255,6 +278,7 @@ async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principa
             username=data.username,
             traffic_gb=data.traffic_gb,
             expire_days=data.expire_days,
+            group_id=tenant.pg_group_id,
             note=data.note,
         )
     except Exception as exc:
@@ -286,7 +310,7 @@ async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principa
     except IntegrityError as exc:
         await db.rollback()
         try:
-            await service.delete_user(username=data.username)
+            await service.delete_user(user_id=created.id)
         except Exception:
             # Reconciliation is required if the upstream cleanup also fails.
             pass
