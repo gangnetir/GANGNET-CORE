@@ -66,7 +66,7 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
             response = await client.get("/api/v1/reseller/me", headers={"Authorization": f"Bearer {access_token}"})
         if response.is_success:
             tenant = response.json()["tenant"]
-            await message.answer(f"🪽 {tenant['name']}\nربات نمایندگی فعال است.\n/me — اطلاعات حساب\n/wallet — موجودی\n/customers — مشتریان\n/users — اکانت‌ها\n/createuser — ساخت اکانت")
+            await message.answer(f"🪽 {tenant['name']}\nربات نمایندگی فعال است.\n/me — اطلاعات حساب\n/wallet — موجودی\n/customers — مشتریان\n/users — اکانت‌ها\n/createuser — ساخت اکانت\n/getsub — دریافت لینک اشتراک")
         else:
             await message.answer("حساب نمایندگی در دسترس نیست. با پشتیبانی تماس بگیرید.")
 
@@ -160,6 +160,21 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
             await message.answer("نام کاربری تکراری است یا نمایندگی هنوز به حساب PasarGuard متصل نشده.")
         else:
             await message.answer("ساخت اکانت انجام نشد؛ وضعیت اتصال پنل و سهمیه را بررسی کنید.")
+
+    @router.message(Command("getsub"))
+    async def get_subscription(message: Message):
+        if role != "reseller":
+            return
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) != 2:
+            await message.answer("روش استفاده: /getsub username")
+            return
+        async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
+            response = await client.get(f"/api/v1/reseller/users/{parts[1]}/subscription", headers={"Authorization": f"Bearer {access_token}"})
+        if response.is_success:
+            await message.answer(f"لینک اشتراک {parts[1]}:\\n{response.json()['subscription_url']}")
+        else:
+            await message.answer("اشتراک پیدا نشد.")
 
     @router.message(Command("tenants"))
     async def tenants(message: Message):
