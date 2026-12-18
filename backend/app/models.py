@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -23,7 +23,8 @@ class Tenant(Base):
     pg_role_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pg_group_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pg_password_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
-    quota_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    quota_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    price_per_gb: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -82,7 +83,7 @@ class VPNAccount(Base):
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
     pg_user_id: Mapped[int] = mapped_column(Integer)
     username: Mapped[str] = mapped_column(String(64))
-    data_limit_bytes: Mapped[int] = mapped_column(Integer)
+    data_limit_bytes: Mapped[int] = mapped_column(BigInteger)
     expire_at: Mapped[int] = mapped_column(Integer)
     subscription_url_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
