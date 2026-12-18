@@ -213,6 +213,15 @@ async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principa
     settings = get_settings()
     if not settings.pasarguard_base_url:
         raise HTTPException(503, "Central PasarGuard URL is not configured")
+    wallet = await db.scalar(select(Wallet).where(Wallet.tenant_id == actor.tenant_id).with_for_update())
+    if wallet is None:
+        raise HTTPException(404, "Reseller wallet not found")
+    total_price = tenant.price_per_gb * data.traffic_gb
+    if wallet.balance < total_price:
+        raise HTTPException(402, "Insufficient wallet balance")
+    reference = f"vpn-create:{tenant.id}:{data.username}"
+    if await db.scalar(select(LedgerEntry.id).where(LedgerEntry.reference == reference)):
+        raise HTTPException(409, "This provisioning transaction was already processed")
     try:
         password = _fernet().decrypt(tenant.pg_password_ciphertext.encode()).decode()
         service = TenantPasarGuardService(
@@ -227,10 +236,7 @@ async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principa
             expire_days=data.expire_days,
             note=data.note,
         )
-    except HTTPException:
-        raise
     except Exception as exc:
-        # Do not expose upstream response bodies, credentials, or tokens to reseller bots.
         raise HTTPException(502, "PasarGuard user provisioning failed") from exc
     account = VPNAccount(
         tenant_id=actor.tenant_id,
@@ -241,20 +247,43 @@ async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principa
         subscription_url_ciphertext=_fernet().encrypt(created.subscription_url.encode()).decode(),
     )
     db.add(account)
+    if total_price > 0:
+        wallet.balance -= total_price
+        db.add(LedgerEntry(
+            tenant_id=actor.tenant_id,
+            amount=-total_price,
+            balance_after=wallet.balance,
+            entry_type="debit",
+            reference=reference,
+            description=f"VPN account {data.username}: {data.traffic_gb} GB",
+        ))
     db.add(AuditEvent(actor_role=actor.role, action="vpn_user.created", tenant_id=actor.tenant_id, target_id=account.id))
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise HTTPException(409, "Account record already exists; check PasarGuard before retrying")
+        try:
+            await service.delete_user(username=data.username)
+        except Exception:
+            # Reconciliation is required if the upstream cleanup also fails.
+            pass
+        raise HTTPException(409, "Account transaction conflicted; upstream cleanup was attempted") from exc
+    except Exception as exc:
+        await db.rollback()
+        try:
+            await service.delete_user(username=data.username)
+        except Exception:
+            pass
+        raise HTTPException(500, "Local account commit failed; upstream cleanup was attempted") from exc
     return {
         "id": account.id,
         "username": account.username,
         "traffic_gb": data.traffic_gb,
         "expire_days": data.expire_days,
+        "price": str(total_price),
+        "wallet_balance": str(wallet.balance),
         "subscription_url": created.subscription_url,
     }
-
 
 @router.get("/reseller/users", tags=["reseller"])
 async def list_vpn_users(db: DB, actor: Annotated[Principal, Depends(tenant_only)]):
