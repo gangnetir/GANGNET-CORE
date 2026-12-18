@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { api, patch, post, put } from "./api";
+import { api, patch, post } from "./api";
 
 type Tenant = {
   id: string; slug: string; name: string; brand_name?: string; brand_color: string;
@@ -32,7 +32,9 @@ function App() {
   const [selectedTenant, setSelectedTenant] = useState("");
   const [priceValue, setPriceValue] = useState("0");
   const [brandForm, setBrandForm] = useState({ brand_name: "", brand_color: "#0B1220", logo_url: "" });
-  const [pgForm, setPgForm] = useState({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "", scope_verified: false });
+  const [provisionForm, setProvisionForm] = useState({ admin_username: "", inbound_tags: [] as string[] });
+  const [availableInbounds, setAvailableInbounds] = useState<string[]>([]);
+  const [provisionResult, setProvisionResult] = useState<{admin_username:string;admin_password:string;admin_id:number;role_id:number;group_id:number}|null>(null);
   const [botToken, setBotToken] = useState("");
   const [walletForm, setWalletForm] = useState({ amount: "", description: "" });
 
@@ -122,17 +124,40 @@ function App() {
     finally { setBusy(false); }
   }
 
-  async function linkPasarGuard(event: FormEvent) {
-    event.preventDefault(); if (!selectedTenant) return;
+  async function loadInbounds() {
+    if (!selectedTenant) return;
     setBusy(true); setError("");
     try {
-      await put(`/master/tenants/${selectedTenant}/pasarguard-admin`, {
-        admin_id: Number(pgForm.admin_id), admin_username: pgForm.admin_username,
-        admin_password: pgForm.admin_password, role_id: Number(pgForm.role_id), group_id: Number(pgForm.group_id), scope_verified: pgForm.scope_verified,
-      }, token);
+      const result = await api<{inbounds:string[]}>("/master/pasarguard/inbounds", token);
+      setAvailableInbounds(result.inbounds);
+      if (!provisionForm.admin_username) {
+        const tenant = tenants.find(t => t.id === selectedTenant);
+        setProvisionForm({ ...provisionForm, admin_username: tenant ? `gn_${tenant.slug.replace(/-/g, "_")}` : "" });
+      }
+      setNotice("فهرست Inboundهای فعال از PasarGuard دریافت شد.");
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  function toggleInbound(tag: string) {
+    setProvisionForm(current => ({
+      ...current,
+      inbound_tags: current.inbound_tags.includes(tag)
+        ? current.inbound_tags.filter(item => item !== tag)
+        : [...current.inbound_tags, tag],
+    }));
+  }
+
+  async function provisionTenant(event: FormEvent) {
+    event.preventDefault(); if (!selectedTenant) return;
+    setBusy(true); setError(""); setProvisionResult(null);
+    try {
+      const result = await post<{admin_username:string;admin_password:string;admin_id:number;role_id:number;group_id:number}>(
+        `/master/tenants/${selectedTenant}/provision`, provisionForm, token,
+      );
+      setProvisionResult(result);
       await refreshMaster(token);
-      setPgForm({ admin_id: "", admin_username: "", admin_password: "", role_id: "", group_id: "", scope_verified: false });
-      setNotice("حساب نمایندگی به GANGNET متصل شد. قبل از استفاده، محدودیت Role و Group را در PasarGuard بررسی کن.");
+      setNotice("Admin، Role و Group اختصاصی ساخته و دسترسی آن‌ها از سمت سرور بررسی شد.");
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -194,7 +219,7 @@ function App() {
 
   function logout() {
     setToken(""); setRole(null); setProfile(null); setTenants([]); setCustomers([]); setUsers([]);
-    setCreatedLink(""); setNotice(""); setError("");
+    setCreatedLink(""); setProvisionResult(null); setNotice(""); setError("");
   }
 
   if (!token || !role) {
@@ -277,17 +302,24 @@ function App() {
             <button className="primary" disabled={busy}>اعتبارسنجی و ثبت ربات</button>
           </form>
           <div className="divider" />
-          <h3>اتصال حساب مستقل PasarGuard</h3>
-          <p className="muted small">ابتدا Admin و Role محدودشده و Group اختصاصی را در PasarGuard بساز؛ سپس مشخصات را اینجا ثبت کن.</p>
-          <form className="form-grid" onSubmit={linkPasarGuard}>
-            <div><label>Admin ID</label><input type="number" required value={pgForm.admin_id} onChange={e=>setPgForm({...pgForm,admin_id:e.target.value})}/></div>
-            <div><label>نام کاربری Admin</label><input required value={pgForm.admin_username} onChange={e=>setPgForm({...pgForm,admin_username:e.target.value})}/></div>
-            <div><label>رمز عبور Admin</label><input type="password" required value={pgForm.admin_password} onChange={e=>setPgForm({...pgForm,admin_password:e.target.value})}/></div>
-            <div><label>Role ID</label><input type="number" required value={pgForm.role_id} onChange={e=>setPgForm({...pgForm,role_id:e.target.value})}/></div>
-            <div><label>Group ID</label><input type="number" required value={pgForm.group_id} onChange={e=>setPgForm({...pgForm,group_id:e.target.value})}/></div>
-            <label className="scope-confirm"><input type="checkbox" required checked={pgForm.scope_verified} onChange={e=>setPgForm({...pgForm,scope_verified:e.target.checked})}/> تأیید می‌کنم Role این نماینده فقط به کاربران خودش و Group اختصاصی خودش دسترسی دارد.</label>
-            <button className="primary" disabled={busy}>ثبت اتصال نمایندگی</button>
-          </form>
+          <h3>ساخت خودکار Admin، Role و Group در PasarGuard</h3>
+          <p className="muted small">GANGNET ابتدا Inboundهای پنل را می‌خواند، سپس برای این نمایندگی گروه و نقش محدودشده می‌سازد و در پایان هویت و محدوده دسترسی را با API بررسی می‌کند. رمز فقط یک‌بار نمایش داده می‌شود.</p>
+          <button className="ghost" type="button" disabled={busy} onClick={loadInbounds}>دریافت Inboundهای PasarGuard</button>
+          {availableInbounds.length > 0 && <form className="stack-form" onSubmit={provisionTenant}>
+            <label>نام کاربری Admin نمایندگی</label>
+            <input required value={provisionForm.admin_username} onChange={e=>setProvisionForm({...provisionForm,admin_username:e.target.value})} placeholder="gn_reseller_alpha" />
+            <label>Inboundهای اختصاصی نمایندگی</label>
+            <div className="inbound-list">{availableInbounds.map(tag=><label className="inbound-option" key={tag}><input type="checkbox" checked={provisionForm.inbound_tags.includes(tag)} onChange={()=>toggleInbound(tag)}/>{tag}</label>)}</div>
+            <p className="muted small">انتخاب‌شده: {provisionForm.inbound_tags.length} مورد</p>
+            <button className="primary" disabled={busy || provisionForm.inbound_tags.length===0}>ساخت و فعال‌سازی نمایندگی</button>
+          </form>}
+          {provisionResult && <div className="subscription-box">
+            <b>مشخصات ورود نمایندگی — فقط همین بار نمایش داده می‌شود</b>
+            <p>نام کاربری: <code>{provisionResult.admin_username}</code></p>
+            <p>رمز عبور: <code>{provisionResult.admin_password}</code></p>
+            <p className="tiny">Admin ID: {provisionResult.admin_id} · Role ID: {provisionResult.role_id} · Group ID: {provisionResult.group_id}</p>
+            <button className="ghost" type="button" onClick={()=>navigator.clipboard.writeText(`Username: ${provisionResult.admin_username}\nPassword: ${provisionResult.admin_password}`)}>کپی مشخصات ورود</button>
+          </div>}
         </section>}
       </section> : <section className="dashboard-grid">
         <div className="stat-card"><span>کیف پول</span><strong>{profile?.wallet_balance ?? "—"}</strong><small>تومان</small></div>
