@@ -130,9 +130,9 @@ PY
   unset PG_API_KEY MASTER_BOT_TOKEN MASTER_PASSWORD_CONFIRM
 fi
 
-if ! grep -Eq '^MASTER_BOT_TOKEN="?[0-9]{5,15}:[A-Za-z0-9_-]{20,}"?
+if ! grep -Eq '^MASTER_BOT_TOKEN="?([0-9]{5,15}):[A-Za-z0-9_-]{20,}"?$' "$ENV_FILE"; then
   read -r -s -p 'توکن ربات مادر تلگرام: ' MASTER_BOT_TOKEN; printf '\n'
-  [[ -n "$MASTER_BOT_TOKEN" ]] || fail "توکن ربات مادر برای اجرای production الزامی است."
+  [[ "$MASTER_BOT_TOKEN" =~ ^[0-9]{5,15}:[A-Za-z0-9_-]{20,}$ ]] || fail "فرمت توکن ربات مادر معتبر نیست."
   MASTER_BOT_TOKEN="$MASTER_BOT_TOKEN" ENV_FILE="$ENV_FILE" python3 - <<'PY'
 import json, os
 from pathlib import Path
@@ -286,7 +286,7 @@ printf '\nداشبورد روی http://127.0.0.1:8080 در دسترس است؛ �
 printf 'فایل backend/.env محرمانه است؛ آن را ارسال نکنید و در Git قرار ندهید.\n'
  "$ENV_FILE"; then
   read -r -s -p 'توکن ربات مادر تلگرام: ' MASTER_BOT_TOKEN; printf '\n'
-  [[ -n "$MASTER_BOT_TOKEN" ]] || fail "توکن ربات مادر برای اجرای production الزامی است."
+  [[ "$MASTER_BOT_TOKEN" =~ ^[0-9]{5,15}:[A-Za-z0-9_-]{20,}$ ]] || fail "فرمت توکن ربات مادر معتبر نیست."
   MASTER_BOT_TOKEN="$MASTER_BOT_TOKEN" ENV_FILE="$ENV_FILE" python3 - <<'PY'
 import json, os
 from pathlib import Path
