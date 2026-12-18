@@ -89,7 +89,7 @@ async def create_tenant(data: TenantCreate, db: DB, actor: Annotated[Principal, 
     return tenant
 
 
-@router.get("/master/tenants", tags=["master"])
+@router.get("/master/tenants", response_model=list[TenantOut], tags=["master"])
 async def list_tenants(db: DB, actor: Annotated[Principal, Depends(master_only)]):
     return (await db.scalars(select(Tenant).order_by(Tenant.created_at.desc()))).all()
 
