@@ -74,3 +74,16 @@ class AuditEvent(Base):
     action: Mapped[str] = mapped_column(String(100))
     target_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class VPNAccount(Base):
+    __tablename__ = "vpn_accounts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    pg_user_id: Mapped[int] = mapped_column(Integer)
+    username: Mapped[str] = mapped_column(String(64))
+    data_limit_bytes: Mapped[int] = mapped_column(Integer)
+    expire_at: Mapped[int] = mapped_column(Integer)
+    subscription_url_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("tenant_id", "username"),)
