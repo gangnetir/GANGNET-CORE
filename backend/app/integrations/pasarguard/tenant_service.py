@@ -45,3 +45,9 @@ class TenantPasarGuardService:
             data_limit_bytes=Tools.gb(traffic_gb),
             expire_at=Tools.days(expire_days),
         )
+
+
+    async def delete_user(self, *, username: str) -> None:
+        async with PasarguardAPI(base_url=self.base_url, verify=True, timeout=self.timeout) as api:
+            token = await api.get_token(username=self.username, password=self.password)
+            await api.remove_user(username=username, token=token.access_token)
