@@ -1,5 +1,5 @@
 from decimal import Decimal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class LoginIn(BaseModel):
@@ -13,6 +13,15 @@ class BotLogin(BaseModel):
 
 class BotRegister(BaseModel):
     bot_token: str = Field(min_length=30, max_length=200)
+    allowed_telegram_ids: list[str] = Field(min_length=1, max_length=20)
+
+    @field_validator("allowed_telegram_ids")
+    @classmethod
+    def validate_telegram_ids(cls, value: list[str]) -> list[str]:
+        cleaned = list(dict.fromkeys(item.strip() for item in value))
+        if not cleaned or any(not item.isdigit() or not 5 <= len(item) <= 15 for item in cleaned):
+            raise ValueError("Telegram user IDs must be numeric and 5 to 15 digits")
+        return cleaned
 
 
 class TokenOut(BaseModel):
