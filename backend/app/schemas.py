@@ -23,6 +23,9 @@ class TokenOut(BaseModel):
 class TenantCreate(BaseModel):
     slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
     name: str = Field(min_length=2, max_length=120)
+    brand_name: str | None = Field(default=None, max_length=120)
+    brand_color: str = Field(default="#0B1220", pattern=r"^#[0-9A-Fa-f]{6}$")
+    logo_url: str | None = Field(default=None, max_length=512)
     quota_bytes: int = Field(ge=0)
     price_per_gb: Decimal = Field(default=Decimal("0"), ge=0, le=Decimal("1000000000"))
 
@@ -32,6 +35,9 @@ class TenantOut(BaseModel):
     id: str
     slug: str
     name: str
+    brand_name: str | None = None
+    brand_color: str
+    logo_url: str | None = None
     status: str
     quota_bytes: int
     price_per_gb: Decimal
@@ -59,6 +65,12 @@ class PasarGuardAdminLink(BaseModel):
     admin_password: str = Field(min_length=12, max_length=200)
     role_id: int = Field(gt=0)
     group_id: int = Field(gt=0)
+
+
+class TenantBrandUpdate(BaseModel):
+    brand_name: str = Field(min_length=2, max_length=120)
+    brand_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+    logo_url: str | None = Field(default=None, max_length=512)
 
 
 class TenantPricingUpdate(BaseModel):
