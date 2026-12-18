@@ -318,7 +318,7 @@ async def create_vpn_user(data: VPNUserCreate, db: DB, actor: Annotated[Principa
     except Exception as exc:
         await db.rollback()
         try:
-            await service.delete_user(username=data.username)
+            await service.delete_user(user_id=created.id)
         except Exception:
             pass
         raise HTTPException(500, "Local account commit failed; upstream cleanup was attempted") from exc
