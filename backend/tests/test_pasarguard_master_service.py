@@ -5,6 +5,28 @@ import pytest
 from app.integrations.pasarguard import master_service
 
 
+def safe_role_permissions():
+    own = 1
+    return SimpleNamespace(
+        users=SimpleNamespace(
+            create=own, read=own, read_simple=own, update=own, delete=own,
+            reset_usage=own, revoke_sub=own, activate_next_plan=own, set_owner=False,
+        ),
+        admins=SimpleNamespace(create=False, read=False, read_simple=False, update=False, delete=False),
+        nodes=SimpleNamespace(create=False, read=False, read_simple=False, update=False, delete=False),
+        groups=SimpleNamespace(create=False, read=False, read_simple=False, update=False, delete=False),
+        hosts=SimpleNamespace(create=False, read=False, update=False),
+        templates=SimpleNamespace(create=False, read=False, read_simple=False, update=False, delete=False),
+        client_templates=SimpleNamespace(create=False, read=False, read_simple=False, update=False, delete=False),
+        cores=SimpleNamespace(create=False, read=False, read_simple=False, update=False, delete=False),
+        settings=SimpleNamespace(read=False, read_general=False, update=False),
+        system=SimpleNamespace(read=False),
+        hwids=SimpleNamespace(read=False, delete=False),
+        admin_roles=SimpleNamespace(create=False, read=False, read_simple=False, update=False, delete=False),
+        api_keys=SimpleNamespace(create=False, read=False, read_simple=False, update=False, delete=False),
+    )
+
+
 class FakeAPI:
     calls = []
 
@@ -39,6 +61,7 @@ class FakeAPI:
         return SimpleNamespace(
             id=role_id, is_owner=False,
             access=SimpleNamespace(allowed_group_ids=[9]),
+            permissions=safe_role_permissions(),
         )
 
     async def get_token(self, username, password):
@@ -157,6 +180,7 @@ class ProvisioningFakeAPI:
         return SimpleNamespace(
             id=role_id, is_owner=False,
             access=SimpleNamespace(allowed_group_ids=groups),
+            permissions=safe_role_permissions(),
         )
 
     async def get_token(self, username, password):
@@ -245,3 +269,30 @@ async def test_provisioner_rejects_unknown_inbound_before_creating_resources(mon
             inbound_tags=["NOT-A-REAL-INBOUND"],
         )
     assert UnknownInboundAPI.instances[0].created_group is None
+
+
+@pytest.mark.asyncio
+async def test_reseller_scope_rejects_role_with_admin_management_permissions(monkeypatch):
+    class UnsafePermissionsAPI(FakeAPI):
+        async def get_role(self, role_id):
+            permissions = safe_role_permissions()
+            permissions.admins.create = True
+            return SimpleNamespace(
+                id=role_id, is_owner=False,
+                access=SimpleNamespace(allowed_group_ids=[9]),
+                permissions=permissions,
+            )
+
+    monkeypatch.setattr(master_service, "PasarguardAPI", UnsafePermissionsAPI)
+    service = master_service.MasterPasarGuardService(
+        base_url="https://panel.example.test",
+        api_key="test-api-key",
+    )
+    with pytest.raises(ValueError, match="forbidden admins permissions"):
+        await service.verify_reseller_admin(
+            admin_id=41,
+            admin_username="reseller_a",
+            admin_password="reseller-password",
+            role_id=7,
+            group_id=9,
+        )
