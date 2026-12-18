@@ -183,7 +183,7 @@ function App() {
     setBusy(true); setError("");
     try {
       const allowed_telegram_ids = [...new Set(botAdminIds.split(",").map(id => id.trim()).filter(Boolean))];
-      if (!allowed_telegram_ids.length || allowed_telegram_ids.some(id => !/^\\d{5,15}$/.test(id))) {
+      if (!allowed_telegram_ids.length || allowed_telegram_ids.some(id => !/^\d{5,15}$/.test(id))) {
         throw new Error("حداقل یک شناسه عددی معتبر تلگرام لازم است؛ چند شناسه را با کاما جدا کنید.");
       }
       const result = await post<{bot_username?:string}>(`/master/tenants/${selectedTenant}/bot`, { bot_token: botToken, allowed_telegram_ids }, token);
