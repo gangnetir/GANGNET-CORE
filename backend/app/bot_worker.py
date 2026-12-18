@@ -120,13 +120,13 @@ def make_dispatcher(token_state: dict[str, str], role: str, allowed_ids: frozens
     @router.message(Command("start"))
     async def start(message: Message):
         if role == "master":
-            await message.answer("🪽 GANGNET CORE\nربات مادر فعال است.\n/tenants — فهرست نمایندگی‌ها\n/newtenant — ایجاد نمایندگی\n/setprice — قیمت‌گذاری نمایندگی")
+            await message.answer("🪽 GANGNET CORE\nربات مادر فعال است.\n/myid — شناسه تلگرام من\n/tenants — فهرست نمایندگی‌ها\n/newtenant — ایجاد نمایندگی\n/setprice — قیمت‌گذاری نمایندگی")
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
             response = await client.get("/api/v1/reseller/me", headers=auth_headers())
         if response.is_success:
             tenant = response.json()["tenant"]
-            await message.answer(f"🪽 {tenant['name']}\nربات نمایندگی فعال است.\n/me — اطلاعات حساب\n/wallet — موجودی\n/customers — مشتریان\n/users — اکانت‌ها\n/createuser — ساخت اکانت\n/getsub — دریافت لینک اشتراک")
+            await message.answer(f"🪽 {tenant['name']}\nربات نمایندگی فعال است.\n/myid — شناسه تلگرام من\n/me — اطلاعات حساب\n/wallet — موجودی\n/customers — مشتریان\n/users — اکانت‌ها\n/createuser — ساخت اکانت\n/getsub — دریافت لینک اشتراک")
         else:
             await message.answer("حساب نمایندگی در دسترس نیست. با پشتیبانی تماس بگیرید.")
 
