@@ -14,7 +14,8 @@ from app.api.deps import Principal, master_only, tenant_only
 from app.core.auth import create_access_token, verify_password
 from app.core.config import get_settings
 from app.db import get_db
-from app.integrations.pasarguard.tenant_service import TenantPasarGuardService\nfrom app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, VPNAccount, Wallet
+from app.integrations.pasarguard.tenant_service import TenantPasarGuardService
+from app.models import AuditEvent, BotCredential, Customer, LedgerEntry, Tenant, VPNAccount, Wallet
 from app.schemas import BotLogin, BotRegister, CustomerCreate, LoginIn, PasarGuardAdminLink, TenantCreate, TenantOut, TenantStatusUpdate, TokenOut, VPNUserCreate, WalletCredit, WalletDebit
 
 router = APIRouter()
