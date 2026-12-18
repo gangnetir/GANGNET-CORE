@@ -36,6 +36,7 @@ function App() {
   const [availableInbounds, setAvailableInbounds] = useState<string[]>([]);
   const [provisionResult, setProvisionResult] = useState<{admin_username:string;admin_password:string;admin_id:number;role_id:number;group_id:number}|null>(null);
   const [botToken, setBotToken] = useState("");
+  const [botAdminIds, setBotAdminIds] = useState("");
   const [walletForm, setWalletForm] = useState({ amount: "", description: "" });
 
   const refreshMaster = useCallback(async (auth: string) => {
@@ -181,9 +182,14 @@ function App() {
     event.preventDefault(); if (!selectedTenant) return;
     setBusy(true); setError("");
     try {
-      const result = await post<{bot_username?:string}>(`/master/tenants/${selectedTenant}/bot`, { bot_token: botToken }, token);
+      const allowed_telegram_ids = [...new Set(botAdminIds.split(",").map(id => id.trim()).filter(Boolean))];
+      if (!allowed_telegram_ids.length || allowed_telegram_ids.some(id => !/^\\d{5,15}$/.test(id))) {
+        throw new Error("حداقل یک شناسه عددی معتبر تلگرام لازم است؛ چند شناسه را با کاما جدا کنید.");
+      }
+      const result = await post<{bot_username?:string}>(`/master/tenants/${selectedTenant}/bot`, { bot_token: botToken, allowed_telegram_ids }, token);
       setBotToken("");
-      setNotice(`ربات نمایندگی ${result.bot_username ? "@" + result.bot_username : ""} ثبت شد و Worker آن را به‌صورت خودکار شناسایی می‌کند.`);
+      setBotAdminIds("");
+      setNotice(`ربات نمایندگی ${result.bot_username ? "@" + result.bot_username : ""} ثبت شد. فقط شناسه‌های مجاز ثبت‌شده می‌توانند از دستورات مدیریتی استفاده کنند.`);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -299,6 +305,8 @@ function App() {
           <h3>اتصال ربات اختصاصی نمایندگی</h3>
           <form className="form-grid" onSubmit={registerBot}>
             <div><label>توکن ربات تلگرام</label><input type="password" required value={botToken} onChange={e=>setBotToken(e.target.value)} placeholder="توکن دریافتی از BotFather" /></div>
+            <div><label>شناسه تلگرام مدیران مجاز</label><input required value={botAdminIds} onChange={e=>setBotAdminIds(e.target.value)} placeholder="123456789, 987654321" /></div>
+            <p className="muted small">فقط این شناسه‌ها اجازه اجرای دستورات مدیریتی این ربات را دارند. شناسه‌ها را با کاما جدا کنید.</p>
             <button className="primary" disabled={busy}>اعتبارسنجی و ثبت ربات</button>
           </form>
           <div className="divider" />
