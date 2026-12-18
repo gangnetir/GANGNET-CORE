@@ -1,66 +1,82 @@
 # GANGNET CORE Backend
 
-Backend foundation for the GANGNET central control plane.
+Backend control plane for the GANGNET multi-tenant PasarGuard reseller platform.
 
-## Target architecture
+## Architecture
 
 - One central PasarGuard installation is owned by GANGNET.
-- Master Bot and master API credentials operate the central installation through the backend.
-- Every reseller receives a distinct PasarGuard admin identity, a restricted role, and an isolated group/resource boundary on that same installation. This is not a separate PasarGuard installation.
-- Each reseller bot has its own Telegram token. Tokens are verified with Telegram and stored encrypted with Fernet.
-- A reseller bot exchanges its token for a short-lived GANGNET JWT. Tenant identity is derived from that verified bot record, never from caller-supplied tenant IDs.
-- Customer, wallet, ledger, and audit records are tenant-scoped.
+- The master API key is used only by the backend.
+- Every reseller receives a dedicated PasarGuard group, a least-privilege role restricted to exactly that group, and a separate admin account.
+- The reseller bot token is verified with Telegram and encrypted at rest.
+- Bot identity maps to a tenant on the server; callers cannot choose a tenant ID.
+- Wallets, customers, ledger entries, VPN accounts and audit events are tenant-scoped.
+- Subscription URLs and reseller admin passwords are encrypted with Fernet.
 
-## API currently implemented
+## API
 
-- `POST /api/v1/auth/master` — master username/password login.
-- `POST /api/v1/auth/bot` — exchange master or registered reseller bot token for JWT.
-- `POST /api/v1/master/tenants` — create tenant and initial wallet.
-- `GET /api/v1/master/tenants` — list tenants (safe response schema).\n- `GET /api/v1/master/pasarguard/connection` — verify the central API-key connection (master-only; key remains server-side).\n- `PUT /api/v1/master/tenants/{tenant_id}/pasarguard-admin` — bind a pre-created reseller admin, restricted role and group; encrypt the panel password at rest.\n- `PATCH /api/v1/master/tenants/{tenant_id}/status` — suspend/reactivate a tenant.\n- `PATCH /api/v1/master/tenants/{tenant_id}/pricing` — set the reseller selling price per GB.\n- `PATCH /api/v1/master/tenants/{tenant_id}/branding` — set tenant brand name, color and logo URL.\n- `PUT /api/v1/master/tenants/{tenant_id}/pasarguard-admin` — bind a pre-created reseller admin, role and group; encrypt its panel password at rest.\n- `PATCH /api/v1/master/tenants/{tenant_id}/status` — suspend/reactivate a tenant; activation requires a linked admin, role and group.
-- `POST /api/v1/master/tenants/{tenant_id}/bot` — verify and register/rotate reseller bot token.
-- `POST /api/v1/master/tenants/{tenant_id}/wallet/credit` — credit wallet with unique ledger reference.\n- `POST /api/v1/reseller/wallet/debit` — debit the authenticated reseller wallet.\n- `POST /api/v1/reseller/wallet/debit` — debit the authenticated reseller wallet.
-- `GET /api/v1/reseller/me` — current tenant and wallet.
-- `GET/POST /api/v1/reseller/customers` — tenant-scoped customer management.\n- `GET/POST /api/v1/reseller/users` — list/create VPN users through that reseller’s own PasarGuard admin account.\n- `GET /api/v1/reseller/users/{username}/subscription` — retrieve that tenant’s encrypted subscription link.\n\nThe React dashboard is in `../frontend`. It supports master tenant management and reseller customer/account management. The Compose stack serves it on `127.0.0.1:8080`.
+### Master
+
+- \`POST /api/v1/auth/master\` — master username/password login.
+- \`POST /api/v1/auth/bot\` — exchange master or registered reseller bot token for a short-lived JWT.
+- \`POST /api/v1/master/tenants\` — create a tenant and its initial wallet.
+- \`GET /api/v1/master/tenants\` — list tenants.
+- \`GET /api/v1/master/pasarguard/connection\` — test the central API key (master-only).
+- \`GET /api/v1/master/pasarguard/inbounds\` — retrieve available inbound tags.
+- \`POST /api/v1/master/tenants/{tenant_id}/provision\` — automatically create the tenant group, restricted role and admin; verify the resulting scope; store the password encrypted; return the generated password once.
+- \`POST /api/v1/master/tenants/{tenant_id}/bot\` — verify and register/rotate a reseller bot token.
+- \`PATCH /api/v1/master/tenants/{tenant_id}/status\` — suspend/reactivate a tenant.
+- \`PATCH /api/v1/master/tenants/{tenant_id}/pricing\` — set the reseller selling price per GB.
+- \`PATCH /api/v1/master/tenants/{tenant_id}/branding\` — set tenant brand name, color and logo URL.
+- \`POST /api/v1/master/tenants/{tenant_id}/wallet/credit\` — credit wallet with a unique ledger reference.
+
+### Reseller
+
+- \`GET /api/v1/reseller/me\` — current tenant and wallet.
+- \`GET/POST /api/v1/reseller/customers\` — tenant-scoped customer management.
+- \`GET/POST /api/v1/reseller/users\` — list/create VPN users using the reseller's restricted PasarGuard admin.
+- \`GET /api/v1/reseller/users/{username}/subscription\` — retrieve the tenant's encrypted subscription URL.
+- \`POST /api/v1/reseller/wallet/debit\` — debit the authenticated reseller wallet.
+
+## Installation
+
+From the repository root on Ubuntu:
+
+\`\`\`bash
+chmod +x install.sh
+./install.sh
+\`\`\`
+
+The interactive installer requests the PasarGuard root URL and API key without echoing the key, generates application/database secrets, asks for the master login and Telegram bot token, verifies that the API key belongs to a sudo administrator, tests the connection, then starts the Docker Compose stack. The secret file is \`backend/.env\` with restrictive file permissions. Re-running the installer preserves existing settings and database state unless the PasarGuard connection is explicitly changed.
+
+Use the panel root URL, such as \`https://sub.gangnet.ir\`, not the dashboard hash route.
 
 ## Local development (Windows PowerShell)
 
-```powershell
+\`\`\`powershell
 cd backend
 py -3.12 -m venv .venv
-.venv\\Scripts\\Activate.ps1
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
 uvicorn app.main:app --reload
-```
+\`\`\`
 
-Development mode creates tables automatically. Production uses Alembic:
+Development mode creates tables automatically. Production runs Alembic migrations during API container startup.
 
-```powershell
-alembic upgrade head
-```
+## Secrets
 
-## Secret setup
-
-Generate a Fernet key:
-```powershell
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-```
-
-Generate a master password hash:
-```powershell
-python -c "from pwdlib import PasswordHash; print(PasswordHash.recommended().hash('REPLACE-WITH-A-LONG-UNIQUE-PASSWORD'))"
-```
-
-Store these values in `.env` as `FERNET_KEY` and `MASTER_PASSWORD_HASH`. Also set `MASTER_USERNAME`, `MASTER_BOT_TOKEN`, and a cryptographically random `SECRET_KEY`. Never commit `.env`.
+Set \`FERNET_KEY\`, \`MASTER_USERNAME\`, \`MASTER_PASSWORD_HASH\`, \`MASTER_BOT_TOKEN\`, \`SECRET_KEY\`, \`POSTGRES_PASSWORD\`, \`PASARGUARD_BASE_URL\` and \`PASARGUARD_API_KEY\` in \`.env\`. Never commit, paste into frontend code, or log \`.env\` values.
 
 ## Deployment
 
-- Configure a strong PostgreSQL password and all application secrets.
-- Set `ENVIRONMENT=production`. Configure `PASARGUARD_BASE_URL` to the panel root URL (not the dashboard hash route) and `PASARGUARD_API_KEY` only in the backend `.env`; the SDK sends it in the `X-API-Key` header. Never place this key in frontend settings, bot messages, GitHub, or logs.
-- Run migrations before starting the API.
-- Run behind a TLS reverse proxy; the compose file binds the API to localhost.
+- Production requires PostgreSQL and strong random secrets.
+- Keep the API and dashboard bound to localhost behind a TLS reverse proxy.
 - Do not expose PostgreSQL publicly.
+- The PasarGuard API key must remain backend-only.
+- Review backups and restore procedures before serving real customers.
 
-## Remaining integration work
+## Current release gates
 
-The tenant, auth, wallet credit/debit, per-tenant pricing, customer registry, encrypted bot registration, dynamic polling bot worker, tenant-scoped VPN user creation, encrypted subscription links, migrations, deployment compose, and audit foundations are committed. Reseller Admin/Role/Group creation and scope verification are implemented in the backend; live-panel end-to-end verification, renewal/traffic modification, wallet holds/refunds, payment settlement, and branding-host customization remain incomplete. The current frontend is an initial dashboard, not a fully polished production UI. The central PasarGuard API client is pinned to SDK 2.5.0 for panel OpenAPI 5.6.0. The master API key is read only by the backend. Reseller user creation now sends only the tenant's assigned `group_id` (never all groups), and fails closed if PasarGuard does not confirm that exact group assignment. Provisioning now generates a role restricted to exactly one tenant group, disables unrelated management permissions, verifies the resulting Admin and role against PasarGuard, and rolls back remote resources if verification fails. Live-panel verification remains pending.
+Automatic reseller Admin/Role/Group provisioning and server-side group-scope verification are implemented and unit-tested with mocked SDK responses. Live-panel end-to-end verification is still required. Renewal/traffic modification, payment settlement, wallet holds/refunds, production monitoring, recovery workflows, MFA, rate limiting, and final UI polish remain incomplete. Do not treat this branch as a production-ready public release until those gates are completed.
+
+The central PasarGuard client is pinned to SDK 2.5.0, targeting PasarGuard OpenAPI 5.6.0.
