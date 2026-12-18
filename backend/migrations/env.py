@@ -15,9 +15,9 @@ target_metadata = Base.metadata
 def database_url():
     url = get_settings().database_url
     if url.startswith("postgresql+asyncpg://"):
-        return url.replace("postgresql+asyncpg://", "postgresql://", 1)
+        return url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
     if url.startswith("postgresql://"):
-        return url
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
     if url.startswith("sqlite:///"):
         return url
     return url
