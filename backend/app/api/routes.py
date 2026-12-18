@@ -1,5 +1,6 @@
 import hmac
 import hashlib
+import json
 from decimal import Decimal
 from typing import Annotated
 
@@ -159,10 +160,11 @@ async def register_reseller_bot(tenant_id: str, data: BotRegister, db: DB, actor
     if existing:
         existing.token_ciphertext = _fernet().encrypt(data.bot_token.encode()).decode()
         existing.token_fingerprint = fingerprint
+        existing.allowed_telegram_ids = json.dumps(data.allowed_telegram_ids)
         existing.is_active = True
         bot_id = existing.id
     else:
-        record = BotCredential(tenant_id=tenant_id, role="reseller", token_ciphertext=_fernet().encrypt(data.bot_token.encode()).decode(), token_fingerprint=fingerprint)
+        record = BotCredential(tenant_id=tenant_id, role="reseller", token_ciphertext=_fernet().encrypt(data.bot_token.encode()).decode(), token_fingerprint=fingerprint, allowed_telegram_ids=json.dumps(data.allowed_telegram_ids))
         db.add(record)
         await db.flush()
         bot_id = record.id
