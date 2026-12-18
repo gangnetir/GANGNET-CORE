@@ -18,7 +18,7 @@
 - Docker Compose برای اجرای سرویس‌ها
 - تست‌های خودکار Backend و ساخت Frontend در GitHub Actions
 
-جزئیات فنی و محدودیت‌ها در [راهنمای Backend](backend/README.md)، [مستند معماری](docs/ARCHITECTURE-FA.md) و [راهنمای دسترسی نماینده‌ها](docs/MASTER-AND-RESELLER-ACCESS-FA.md) قرار دارد.
+جزئیات فنی و محدودیت‌ها در [راهنمای Backend](backend/README.md)، [راهنمای راه‌اندازی ربات‌ها](docs/BOT-LAUNCH-FA.md)، [مستند معماری](docs/ARCHITECTURE-FA.md) و [راهنمای دسترسی نماینده‌ها](docs/MASTER-AND-RESELLER-ACCESS-FA.md) قرار دارد.
 
 ## نصب
 
