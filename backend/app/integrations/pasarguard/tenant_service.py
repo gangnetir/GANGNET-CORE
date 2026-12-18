@@ -15,7 +15,7 @@ class CreatedVPNUser:
 
 
 class TenantPasarGuardService:
-    """Uses the reseller's own restricted PasarGuard admin account, never the owner token."""
+    """Uses only the reseller's restricted PasarGuard admin and its assigned group."""
 
     def __init__(self, base_url: str, username: str, password: str, timeout: float = 20.0):
         self.base_url = base_url
@@ -23,19 +23,40 @@ class TenantPasarGuardService:
         self.password = password
         self.timeout = timeout
 
-    async def create_user(self, *, username: str, traffic_gb: int, expire_days: int, note: str = "") -> CreatedVPNUser:
+    async def create_user(
+        self,
+        *,
+        username: str,
+        traffic_gb: int,
+        expire_days: int,
+        group_id: int,
+        note: str = "",
+    ) -> CreatedVPNUser:
+        if group_id <= 0:
+            raise ValueError("A tenant-specific PasarGuard group is required")
+
         async with PasarguardAPI(base_url=self.base_url, verify=True, timeout=self.timeout) as api:
             token = await api.get_token(username=self.username, password=self.password)
-            user = await api.create_user_in_all_groups(
+            user = await api.create_user(
                 UserCreate(
                     username=username,
                     data_limit=Tools.gb(traffic_gb),
                     expire=Tools.days(expire_days),
                     status=UserStatus.ACTIVE,
+                    group_ids=[group_id],
                     note=note or "Created by GANGNET CORE",
                 ),
                 token=token.access_token,
             )
+
+            # Fail closed if the panel response does not confirm the tenant boundary.
+            actual_group_ids = set(user.group_ids or [])
+            if actual_group_ids != {group_id}:
+                try:
+                    await api.remove_user_by_id(int(user.id), token=token.access_token)
+                finally:
+                    raise RuntimeError("PasarGuard did not confirm the exact tenant group assignment")
+
         if not user.subscription_url:
             raise RuntimeError("PasarGuard did not return a subscription URL")
         return CreatedVPNUser(
@@ -46,8 +67,9 @@ class TenantPasarGuardService:
             expire_at=Tools.days(expire_days),
         )
 
-
-    async def delete_user(self, *, username: str) -> None:
+    async def delete_user(self, *, user_id: int) -> None:
+        if user_id <= 0:
+            raise ValueError("A valid PasarGuard user ID is required")
         async with PasarguardAPI(base_url=self.base_url, verify=True, timeout=self.timeout) as api:
             token = await api.get_token(username=self.username, password=self.password)
-            await api.remove_user(username=username, token=token.access_token)
+            await api.remove_user_by_id(user_id, token=token.access_token)
