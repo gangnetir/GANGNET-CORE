@@ -130,7 +130,28 @@ PY
   unset PG_API_KEY MASTER_BOT_TOKEN MASTER_PASSWORD_CONFIRM
 fi
 
-if ! grep -Eq '^MASTER_TELEGRAM_ADMIN_IDS=.+$' "$ENV_FILE"; then
+if ! grep -Eq '^MASTER_BOT_TOKEN=.+$' "$ENV_FILE"; then
+  read -r -s -p 'توکن ربات مادر تلگرام: ' MASTER_BOT_TOKEN; printf '\n'
+  [[ -n "$MASTER_BOT_TOKEN" ]] || fail "توکن ربات مادر برای اجرای production الزامی است."
+  MASTER_BOT_TOKEN="$MASTER_BOT_TOKEN" ENV_FILE="$ENV_FILE" python3 - <<'PY'
+import json, os
+from pathlib import Path
+p = Path(os.environ["ENV_FILE"])
+lines = p.read_text().splitlines()
+key = "MASTER_BOT_TOKEN"
+value = key + "=" + json.dumps(os.environ["MASTER_BOT_TOKEN"])
+for index, line in enumerate(lines):
+    if line.startswith(key + "="):
+        lines[index] = value
+        break
+else:
+    lines.append(value)
+p.write_text("\n".join(lines) + "\n")
+p.chmod(0o600)
+PY
+fi
+
+if ! grep -Eq '^MASTER_TELEGRAM_ADMIN_IDS="?([0-9]{5,15})(,[[:space:]]*[0-9]{5,15})*"?$' "$ENV_FILE"; then
   printf '\n--- محدودسازی دسترسی ربات مادر ---\n'
   read -r -p 'شناسه عددی تلگرام مدیران مجاز (با کاما جدا کنید): ' MASTER_TELEGRAM_ADMIN_IDS
   MASTER_TELEGRAM_ADMIN_IDS="$MASTER_TELEGRAM_ADMIN_IDS" python3 - <<'PY'
