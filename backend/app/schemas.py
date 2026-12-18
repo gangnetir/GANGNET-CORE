@@ -43,6 +43,16 @@ class WalletCredit(BaseModel):
     description: str = Field(default="", max_length=240)
 
 
+class WalletDebit(BaseModel):
+    amount: Decimal = Field(gt=0, le=Decimal("1000000000"))
+    reference: str = Field(min_length=8, max_length=128)
+    description: str = Field(default="", max_length=240)
+
+
+class TenantStatusUpdate(BaseModel):
+    status: str = Field(pattern=r"^(active|suspended)$")
+
+
 class CustomerCreate(BaseModel):
     telegram_id: str = Field(min_length=1, max_length=32)
     display_name: str = Field(default="", max_length=120)
