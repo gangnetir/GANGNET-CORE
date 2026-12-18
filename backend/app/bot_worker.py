@@ -54,8 +54,11 @@ async def authenticate_bot(token: str) -> tuple[str, str]:
         raise RuntimeError("Bot is authenticated but its tenant is inactive or not provisioned")
 
 
-def make_dispatcher(access_token: str, role: str) -> Dispatcher:
+def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
     router = Router()
+
+    def auth_headers():
+        return {"Authorization": "Bearer " + token_state["access_token"]}
 
     @router.message(Command("start"))
     async def start(message: Message):
@@ -63,7 +66,7 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
             await message.answer("🪽 GANGNET CORE\nربات مادر فعال است.\n/tenants — فهرست نمایندگی‌ها\n/newtenant — ایجاد نمایندگی\n/setprice — قیمت‌گذاری نمایندگی")
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.get("/api/v1/reseller/me", headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.get("/api/v1/reseller/me", headers=auth_headers())
         if response.is_success:
             tenant = response.json()["tenant"]
             await message.answer(f"🪽 {tenant['name']}\nربات نمایندگی فعال است.\n/me — اطلاعات حساب\n/wallet — موجودی\n/customers — مشتریان\n/users — اکانت‌ها\n/createuser — ساخت اکانت\n/getsub — دریافت لینک اشتراک")
@@ -248,10 +251,32 @@ async def run_one(token: str) -> None:
     bot = Bot(token)
     try:
         access_token, role = await authenticate_bot(token)
-        dispatcher = make_dispatcher(access_token, role)
+        token_state = {"access_token": access_token}
+        dispatcher = make_dispatcher(token_state, role)
+
+        async def refresh_token() -> None:
+            while True:
+                await asyncio.sleep(20 * 60)
+                refreshed_token, refreshed_role = await authenticate_bot(token)
+                if refreshed_role != role:
+                    raise RuntimeError("Bot role changed; worker will stop")
+                token_state["access_token"] = refreshed_token
+                log.info("Refreshed %s bot API session", role)
+
         fingerprint = hashlib.sha256(token.encode()).hexdigest()[:10]
         log.info("Starting %s Telegram bot fingerprint=%s", role, fingerprint)
-        await dispatcher.start_polling(bot, handle_signals=False, close_bot_session=False)
+        polling_task = asyncio.create_task(
+            dispatcher.start_polling(bot, handle_signals=False, close_bot_session=False)
+        )
+        refresh_task = asyncio.create_task(refresh_token())
+        done, pending = await asyncio.wait(
+            {polling_task, refresh_task}, return_when=asyncio.FIRST_COMPLETED
+        )
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            await task
     except asyncio.CancelledError:
         raise
     except Exception:
