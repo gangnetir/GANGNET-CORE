@@ -79,7 +79,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
             await message.answer("حساب مادر GANGNET فعال است.")
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.get("/api/v1/reseller/me", headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.get("/api/v1/reseller/me", headers=auth_headers())
         if response.is_success:
             data = response.json()
             await message.answer(f"نمایندگی: {data['tenant']['name']}\nوضعیت: {data['tenant']['status']}\nکیف پول: {data['wallet_balance']}")
@@ -91,7 +91,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
         if role != "reseller":
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.get("/api/v1/reseller/me", headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.get("/api/v1/reseller/me", headers=auth_headers())
         if response.is_success:
             await message.answer(f"موجودی کیف پول: {response.json()['wallet_balance']}")
         else:
@@ -102,7 +102,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
         if role != "reseller":
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.get("/api/v1/reseller/customers", headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.get("/api/v1/reseller/customers", headers=auth_headers())
         if not response.is_success:
             await message.answer("دریافت مشتریان ناموفق بود.")
             return
@@ -120,7 +120,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
             return
         payload = {"telegram_id": parts[1], "display_name": parts[2] if len(parts) > 2 else ""}
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.post("/api/v1/reseller/customers", json=payload, headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.post("/api/v1/reseller/customers", json=payload, headers=auth_headers())
         if response.status_code == 409:
             await message.answer("این مشتری قبلاً در نمایندگی شما ثبت شده است.")
         elif response.is_success:
@@ -133,7 +133,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
         if role != "reseller":
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.get("/api/v1/reseller/users", headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.get("/api/v1/reseller/users", headers=auth_headers())
         if not response.is_success:
             await message.answer("دریافت اکانت‌ها ناموفق بود.")
             return
@@ -155,7 +155,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
             await message.answer("حجم و مدت باید عدد صحیح باشند.")
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=45) as client:
-            response = await client.post("/api/v1/reseller/users", json=payload, headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.post("/api/v1/reseller/users", json=payload, headers=auth_headers())
         if response.is_success:
             data = response.json()
             await message.answer(f"اکانت ساخته شد.\nنام کاربری: {data['username']}\nحجم: {data['traffic_gb']} GB\nمدت: {data['expire_days']} روز\nلینک اشتراک:\n{data['subscription_url']}")
@@ -173,7 +173,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
             await message.answer("روش استفاده: /getsub username")
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.get(f"/api/v1/reseller/users/{parts[1]}/subscription", headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.get(f"/api/v1/reseller/users/{parts[1]}/subscription", headers=auth_headers())
         if response.is_success:
             await message.answer(f"لینک اشتراک {parts[1]}:\n{response.json()['subscription_url']}")
         else:
@@ -184,7 +184,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
         if role != "master":
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.get("/api/v1/master/tenants", headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.get("/api/v1/master/tenants", headers=auth_headers())
         if not response.is_success:
             await message.answer("خطا در دریافت فهرست نمایندگی‌ها.")
             return
@@ -211,7 +211,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
             response = await client.patch(
                 f"/api/v1/master/tenants/{parts[1]}/pricing",
                 json={"price_per_gb": price},
-                headers={"Authorization": f"Bearer {access_token}"},
+                headers=auth_headers(),
             )
         if response.is_success:
             await message.answer(f"قیمت هر گیگابایت تنظیم شد: {response.json()['price_per_gb']}")
@@ -233,7 +233,7 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
             await message.answer("quota_bytes باید عدد صحیح باشد.")
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
-            response = await client.post("/api/v1/master/tenants", json=payload, headers={"Authorization": f"Bearer {access_token}"})
+            response = await client.post("/api/v1/master/tenants", json=payload, headers=auth_headers())
         if response.status_code == 409:
             await message.answer("این شناسه نمایندگی قبلاً ثبت شده است.")
         elif response.is_success:
