@@ -1,11 +1,15 @@
 import asyncio
 import hashlib
+import json
 import logging
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable
 
 import httpx
 from aiogram import Bot, Dispatcher, Router
+from aiogram.dispatcher.middlewares.base import BaseMiddleware
 from aiogram.filters import Command
-from aiogram.types import Message
+from aiogram.types import Message, TelegramObject
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 
@@ -19,12 +23,30 @@ settings = get_settings()
 API_URL = "http://api:8000" if settings.environment == "production" else "http://127.0.0.1:8000"
 
 
-async def load_bot_tokens() -> list[str]:
-    tokens: list[str] = []
+@dataclass(frozen=True)
+class BotRuntime:
+    token: str
+    role: str
+    allowed_telegram_ids: frozenset[str]
+
+
+def parse_telegram_ids(value: str | None) -> frozenset[str]:
+    if not value:
+        return frozenset()
+    ids = {item.strip() for item in value.split(",") if item.strip()}
+    return frozenset(item for item in ids if item.isdigit() and 5 <= len(item) <= 15)
+
+
+async def load_bot_configs() -> list[BotRuntime]:
+    configs: list[BotRuntime] = []
+    master_ids = parse_telegram_ids(settings.master_telegram_admin_ids)
     if settings.master_bot_token:
-        tokens.append(settings.master_bot_token)
+        if master_ids:
+            configs.append(BotRuntime(settings.master_bot_token, "master", master_ids))
+        else:
+            log.error("Master bot is disabled: MASTER_TELEGRAM_ADMIN_IDS is empty or invalid")
     if not settings.fernet_key:
-        return tokens
+        return configs
     cipher = Fernet(settings.fernet_key.encode())
     async with SessionLocal() as db:
         query = select(BotCredential).join(Tenant, Tenant.id == BotCredential.tenant_id).where(
@@ -32,11 +54,38 @@ async def load_bot_tokens() -> list[str]:
         )
         rows = (await db.scalars(query)).all()
         for row in rows:
+            allowed_ids = parse_telegram_ids(",".join(json.loads(row.allowed_telegram_ids or "[]")))
+            if not allowed_ids:
+                log.error("Reseller bot credential id=%s has no valid operator allowlist; skipping", row.id)
+                continue
             try:
-                tokens.append(cipher.decrypt(row.token_ciphertext.encode()).decode())
+                token = cipher.decrypt(row.token_ciphertext.encode()).decode()
             except (InvalidToken, ValueError):
                 log.error("Could not decrypt bot credential id=%s", row.id)
-    return list(dict.fromkeys(tokens))
+                continue
+            configs.append(BotRuntime(token, "reseller", allowed_ids))
+    unique: dict[str, BotRuntime] = {}
+    for config in configs:
+        unique[hashlib.sha256(config.token.encode()).hexdigest()] = config
+    return list(unique.values())
+
+
+class AllowlistMiddleware(BaseMiddleware):
+    def __init__(self, allowed_ids: frozenset[str]):
+        self.allowed_ids = allowed_ids
+
+    async def __call__(
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
+    ) -> Any:
+        user = getattr(event, "from_user", None)
+        if user is None or str(user.id) not in self.allowed_ids:
+            if isinstance(event, Message):
+                await event.answer("⛔ دسترسی به این ربات برای حساب شما فعال نیست.")
+            return None
+        return await handler(event, data)
 
 
 async def authenticate_bot(token: str) -> tuple[str, str]:
@@ -54,7 +103,7 @@ async def authenticate_bot(token: str) -> tuple[str, str]:
         raise RuntimeError("Bot is authenticated but its tenant is inactive or not provisioned")
 
 
-def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
+def make_dispatcher(token_state: dict[str, str], role: str, allowed_ids: frozenset[str]) -> Dispatcher:
     router = Router()
 
     def auth_headers():
@@ -242,28 +291,31 @@ def make_dispatcher(token_state: dict[str, str], role: str) -> Dispatcher:
         else:
             await message.answer("ساخت نمایندگی ناموفق بود.")
 
+    router.message.middleware(AllowlistMiddleware(allowed_ids))
     dispatcher = Dispatcher()
     dispatcher.include_router(router)
     return dispatcher
 
 
-async def run_one(token: str) -> None:
-    bot = Bot(token)
+async def run_one(config: BotRuntime) -> None:
+    bot = Bot(config.token)
     try:
-        access_token, role = await authenticate_bot(token)
+        access_token, role = await authenticate_bot(config.token)
+        if role != config.role:
+            raise RuntimeError("Bot role does not match its stored configuration")
         token_state = {"access_token": access_token}
-        dispatcher = make_dispatcher(token_state, role)
+        dispatcher = make_dispatcher(token_state, role, config.allowed_telegram_ids)
 
         async def refresh_token() -> None:
             while True:
                 await asyncio.sleep(20 * 60)
-                refreshed_token, refreshed_role = await authenticate_bot(token)
+                refreshed_token, refreshed_role = await authenticate_bot(config.token)
                 if refreshed_role != role:
                     raise RuntimeError("Bot role changed; worker will stop")
                 token_state["access_token"] = refreshed_token
                 log.info("Refreshed %s bot API session", role)
 
-        fingerprint = hashlib.sha256(token.encode()).hexdigest()[:10]
+        fingerprint = hashlib.sha256(config.token.encode()).hexdigest()[:10]
         log.info("Starting %s Telegram bot fingerprint=%s", role, fingerprint)
         polling_task = asyncio.create_task(
             dispatcher.start_polling(bot, handle_signals=False, close_bot_session=False)
@@ -288,14 +340,14 @@ async def run_one(token: str) -> None:
 async def main() -> None:
     tasks: dict[str, asyncio.Task] = {}
     while True:
-        tokens = await load_bot_tokens()
-        active = {hashlib.sha256(token.encode()).hexdigest(): token for token in tokens}
+        configs = await load_bot_configs()
+        active = {hashlib.sha256(config.token.encode()).hexdigest(): config for config in configs}
         for key in list(tasks):
             if key not in active:
                 tasks.pop(key).cancel()
-        for key, token in active.items():
+        for key, config in active.items():
             if key not in tasks or tasks[key].done():
-                tasks[key] = asyncio.create_task(run_one(token))
+                tasks[key] = asyncio.create_task(run_one(config))
         await asyncio.sleep(30)
 
 
