@@ -66,7 +66,7 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
             response = await client.get("/api/v1/reseller/me", headers={"Authorization": f"Bearer {access_token}"})
         if response.is_success:
             tenant = response.json()["tenant"]
-            await message.answer(f"🪽 {tenant['name']}\nربات نمایندگی فعال است.\n/me — اطلاعات حساب\n/wallet — موجودی\n/customers — مشتریان")
+            await message.answer(f"🪽 {tenant['name']}\nربات نمایندگی فعال است.\n/me — اطلاعات حساب\n/wallet — موجودی\n/customers — مشتریان\n/users — اکانت‌ها\n/createuser — ساخت اکانت")
         else:
             await message.answer("حساب نمایندگی در دسترس نیست. با پشتیبانی تماس بگیرید.")
 
@@ -124,6 +124,42 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
             await message.answer("مشتری با موفقیت ثبت شد.")
         else:
             await message.answer("ثبت مشتری ناموفق بود.")
+
+    @router.message(Command("users"))
+    async def users(message: Message):
+        if role != "reseller":
+            return
+        async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
+            response = await client.get("/api/v1/reseller/users", headers={"Authorization": f"Bearer {access_token}"})
+        if not response.is_success:
+            await message.answer("دریافت اکانت‌ها ناموفق بود.")
+            return
+        rows = response.json()
+        summary = "\\n".join(f"• {x['username']} — {x['data_limit_bytes']} bytes" for x in rows[:30])
+        await message.answer(summary or "هنوز اکانتی ساخته نشده است.")
+
+    @router.message(Command("createuser"))
+    async def create_user(message: Message):
+        if role != "reseller":
+            return
+        parts = (message.text or "").split()
+        if len(parts) != 4:
+            await message.answer("روش استفاده:\\n/createuser username traffic_GB expire_days")
+            return
+        try:
+            payload = {"username": parts[1], "traffic_gb": int(parts[2]), "expire_days": int(parts[3])}
+        except ValueError:
+            await message.answer("حجم و مدت باید عدد صحیح باشند.")
+            return
+        async with httpx.AsyncClient(base_url=API_URL, timeout=45) as client:
+            response = await client.post("/api/v1/reseller/users", json=payload, headers={"Authorization": f"Bearer {access_token}"})
+        if response.is_success:
+            data = response.json()
+            await message.answer(f"اکانت ساخته شد.\\nنام کاربری: {data['username']}\\nحجم: {data['traffic_gb']} GB\\nمدت: {data['expire_days']} روز\\nلینک اشتراک:\\n{data['subscription_url']}")
+        elif response.status_code == 409:
+            await message.answer("نام کاربری تکراری است یا نمایندگی هنوز به حساب PasarGuard متصل نشده.")
+        else:
+            await message.answer("ساخت اکانت انجام نشد؛ وضعیت اتصال پنل و سهمیه را بررسی کنید.")
 
     @router.message(Command("tenants"))
     async def tenants(message: Message):
