@@ -80,3 +80,31 @@ async def test_user_creation_fails_closed_if_panel_returns_wrong_group(monkeypat
             group_id=17,
         )
     assert WrongGroupAPI.instances[-1].removed_ids == [92]
+
+
+@pytest.mark.asyncio
+async def test_user_without_subscription_url_is_removed_from_panel(monkeypatch):
+    class MissingSubscriptionAPI(FakeAPI):
+        async def create_user(self, user, token=None):
+            return SimpleNamespace(
+                id=93,
+                username=user.username,
+                subscription_url="",
+                group_ids=user.group_ids,
+            )
+
+    MissingSubscriptionAPI.instances.clear()
+    monkeypatch.setattr(tenant_service, "PasarguardAPI", MissingSubscriptionAPI)
+    service = tenant_service.TenantPasarGuardService(
+        base_url="https://panel.example.test",
+        username="reseller_a",
+        password="test-password",
+    )
+    with pytest.raises(RuntimeError, match="created user was removed"):
+        await service.create_user(
+            username="customer_003",
+            traffic_gb=10,
+            expire_days=30,
+            group_id=17,
+        )
+    assert MissingSubscriptionAPI.instances[-1].removed_ids == [93]
