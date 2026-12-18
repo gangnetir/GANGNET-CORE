@@ -60,19 +60,22 @@ async def bot_login(data: BotLogin, db: DB):
     settings = get_settings()
     if settings.master_bot_token and hmac.compare_digest(data.bot_token, settings.master_bot_token):
         return TokenOut(access_token=create_access_token("master-bot", "master"))
-    rows = (await db.scalars(select(BotCredential).where(BotCredential.is_active.is_(True), BotCredential.role == "reseller"))).all()
-    cipher = _fernet()
-    for row in rows:
+    fingerprint = hashlib.sha256(data.bot_token.encode()).hexdigest()
+    row = await db.scalar(select(BotCredential).where(
+        BotCredential.token_fingerprint == fingerprint,
+        BotCredential.is_active.is_(True),
+        BotCredential.role == "reseller",
+    ))
+    if row is not None:
         try:
-            stored = cipher.decrypt(row.token_ciphertext.encode()).decode()
+            stored = _fernet().decrypt(row.token_ciphertext.encode()).decode()
         except (InvalidToken, ValueError):
-            continue
+            raise HTTPException(503, "Stored bot credential could not be decrypted")
         if hmac.compare_digest(data.bot_token, stored):
             tenant = await db.get(Tenant, row.tenant_id)
             if tenant is not None and tenant.status == "active":
                 return TokenOut(access_token=create_access_token(f"bot:{row.id}", "reseller", tenant.id))
     raise HTTPException(401, "Unknown or inactive bot")
-
 
 @router.post("/master/tenants", response_model=TenantOut, tags=["master"])
 async def create_tenant(data: TenantCreate, db: DB, actor: Annotated[Principal, Depends(master_only)]):
