@@ -18,6 +18,10 @@ def validate_production_settings() -> None:
         raise RuntimeError("A strong SECRET_KEY is required in production")
     if not settings.master_username or not settings.master_password_hash:
         raise RuntimeError("MASTER_USERNAME and MASTER_PASSWORD_HASH are required")
+    if not settings.master_bot_token:
+        raise RuntimeError("MASTER_BOT_TOKEN is required for the master Telegram bot")
+    if not settings.pasarguard_base_url:
+        raise RuntimeError("PASARGUARD_BASE_URL is required")
     if not settings.fernet_key:
         raise RuntimeError("FERNET_KEY is required in production")
     try:
