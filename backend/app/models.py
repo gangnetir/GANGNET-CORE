@@ -1,11 +1,9 @@
-from __future__ import annotations
-
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 
@@ -19,9 +17,12 @@ class Tenant(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     slug: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120))
-    status: Mapped[str] = mapped_column(String(20), default="active", index=True)
-    pg_account_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    pg_group_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="provisioning", index=True)
+    pg_admin_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    pg_admin_username: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    pg_role_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pg_group_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pg_password_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     quota_bytes: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
