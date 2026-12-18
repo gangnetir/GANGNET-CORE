@@ -33,6 +33,15 @@ services:
       timeout: 4s
       retries: 12
 
+  dashboard:
+    build: ../frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
   bot-worker:
     build: .
     restart: unless-stopped
