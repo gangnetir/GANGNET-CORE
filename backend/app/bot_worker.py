@@ -60,7 +60,7 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
     @router.message(Command("start"))
     async def start(message: Message):
         if role == "master":
-            await message.answer("🪽 GANGNET CORE\nربات مادر فعال است.\n/tenants — فهرست نمایندگی‌ها\n/newtenant — ایجاد نمایندگی")
+            await message.answer("🪽 GANGNET CORE\nربات مادر فعال است.\n/tenants — فهرست نمایندگی‌ها\n/newtenant — ایجاد نمایندگی\n/setprice — قیمت‌گذاری نمایندگی")
             return
         async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
             response = await client.get("/api/v1/reseller/me", headers={"Authorization": f"Bearer {access_token}"})
@@ -188,6 +188,32 @@ def make_dispatcher(access_token: str, role: str) -> Dispatcher:
         rows = response.json()
         summary = "\n".join(f"• {x['name']} — {x['status']}" for x in rows[:30])
         await message.answer(summary or "هنوز نمایندگی ثبت نشده است.")
+
+    @router.message(Command("setprice"))
+    async def set_price(message: Message):
+        if role != "master":
+            return
+        parts = (message.text or "").split()
+        if len(parts) != 3:
+            await message.answer("روش استفاده: /setprice tenant_id price_per_gb")
+            return
+        try:
+            price = float(parts[2])
+            if price < 0:
+                raise ValueError
+        except ValueError:
+            await message.answer("قیمت باید عدد مثبت یا صفر باشد.")
+            return
+        async with httpx.AsyncClient(base_url=API_URL, timeout=15) as client:
+            response = await client.patch(
+                f"/api/v1/master/tenants/{parts[1]}/pricing",
+                json={"price_per_gb": price},
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+        if response.is_success:
+            await message.answer(f"قیمت هر گیگابایت تنظیم شد: {response.json()['price_per_gb']}")
+        else:
+            await message.answer("تنظیم قیمت ناموفق بود؛ شناسه نمایندگی را بررسی کنید.")
 
     @router.message(Command("newtenant"))
     async def new_tenant(message: Message):
