@@ -49,6 +49,14 @@ class WalletDebit(BaseModel):
     description: str = Field(default="", max_length=240)
 
 
+class PasarGuardAdminLink(BaseModel):
+    admin_id: int = Field(gt=0)
+    admin_username: str = Field(min_length=2, max_length=64)
+    admin_password: str = Field(min_length=12, max_length=200)
+    role_id: int = Field(gt=0)
+    group_id: int = Field(gt=0)
+
+
 class TenantStatusUpdate(BaseModel):
     status: str = Field(pattern=r"^(active|suspended)$")
 
