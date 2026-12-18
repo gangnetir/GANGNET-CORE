@@ -59,6 +59,11 @@ class WalletDebit(BaseModel):
     description: str = Field(default="", max_length=240)
 
 
+class TenantPasarGuardProvision(BaseModel):
+    admin_username: str = Field(pattern=r"^[a-zA-Z0-9_-]{3,48}$")
+    inbound_tags: list[str] = Field(min_length=1, max_length=30)
+
+
 class PasarGuardAdminLink(BaseModel):
     admin_id: int = Field(gt=0)
     admin_username: str = Field(min_length=2, max_length=64)
