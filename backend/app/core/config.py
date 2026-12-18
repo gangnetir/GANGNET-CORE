@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     master_username: str | None = None
     master_password_hash: str | None = None
     master_bot_token: str | None = None
+    master_telegram_admin_ids: str | None = None
     fernet_key: str | None = None
     pasarguard_base_url: str | None = None
     pasarguard_api_key: str | None = None
