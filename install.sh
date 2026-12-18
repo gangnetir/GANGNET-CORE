@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$ROOT_DIR/backend"
 cd "$BACKEND_DIR"
 
@@ -54,15 +54,15 @@ else
   FRESH_INSTALL=1
   printf '\n--- تنظیم اتصال مرکزی PasarGuard ---\n'
   read -r -p 'آدرس پایه پنل [https://sub.gangnet.ir]: ' PG_BASE_URL
-  PG_BASE_URL="\${PG_BASE_URL:-https://sub.gangnet.ir}"
+  PG_BASE_URL="${PG_BASE_URL:-https://sub.gangnet.ir}"
   read -r -s -p 'PasarGuard API Key: ' PG_API_KEY; printf '\n'
   [[ -n "$PG_API_KEY" ]] || fail "API Key نمی‌تواند خالی باشد."
 
   printf '\n--- ساخت حساب مدیر اصلی ---\n'
   read -r -p 'نام کاربری مدیر [admin]: ' MASTER_USERNAME
-  MASTER_USERNAME="\${MASTER_USERNAME:-admin}"
+  MASTER_USERNAME="${MASTER_USERNAME:-admin}"
   read -r -s -p 'رمز عبور مدیر اصلی (حداقل 12 نویسه): ' MASTER_PASSWORD; printf '\n'
-  [[ \${#MASTER_PASSWORD} -ge 12 ]] || fail "رمز مدیر باید حداقل 12 نویسه داشته باشد."
+  [[ ${#MASTER_PASSWORD} -ge 12 ]] || fail "رمز مدیر باید حداقل 12 نویسه داشته باشد."
   read -r -s -p 'تکرار رمز عبور: ' MASTER_PASSWORD_CONFIRM; printf '\n'
   [[ "$MASTER_PASSWORD" == "$MASTER_PASSWORD_CONFIRM" ]] || fail "رمزهای عبور یکسان نیستند."
   read -r -s -p 'توکن ربات مادر تلگرام: ' MASTER_BOT_TOKEN; printf '\n'
