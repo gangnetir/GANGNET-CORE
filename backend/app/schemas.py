@@ -33,8 +33,10 @@ class TenantOut(BaseModel):
     name: str
     status: str
     quota_bytes: int
-    pg_account_id: str | None = None
-    pg_group_id: str | None = None
+    pg_admin_id: int | None = None
+    pg_admin_username: str | None = None
+    pg_role_id: int | None = None
+    pg_group_id: int | None = None
 
 
 class WalletCredit(BaseModel):
