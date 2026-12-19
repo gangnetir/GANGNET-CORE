@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 077
 
-ROOT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$ROOT_DIR/backend"
 ENV_FILE="$BACKEND_DIR/.env"
 ENV_BACKUP=""
@@ -12,6 +12,7 @@ fail() { printf '\n[خطا] %s\n' "$1" >&2; exit 1; }
 log() { printf '\n[GANGNET] %s\n' "$1"; }
 cleanup() {
   local status=$?
+  trap - EXIT
   if [[ $status -ne 0 && -n "$ENV_BACKUP" && -f "$ENV_BACKUP" ]]; then
     cp -p -- "$ENV_BACKUP" "$ENV_FILE"
     printf '\nتنظیمات قبلی بازیابی شد.\n' >&2
@@ -25,8 +26,8 @@ trap cleanup EXIT
 [[ -f "$BACKEND_DIR/docker-compose.yml" && -f "$BACKEND_DIR/Dockerfile" ]] || fail "ساختار Backend پیدا نشد."
 [[ -r /etc/os-release ]] || fail "تشخیص سیستم‌عامل ممکن نیست."
 . /etc/os-release
-[[ "\${ID:-}" == "ubuntu" ]] || fail "این نصب‌کننده فعلاً فقط Ubuntu را پشتیبانی می‌کند."
-case "\${VERSION_ID:-}" in 22.04|24.04|26.04) ;; *) fail "نسخه‌های پشتیبانی‌شده Ubuntu: 22.04، 24.04 و 26.04 هستند." ;; esac
+[[ "${ID:-}" == "ubuntu" ]] || fail "این نصب‌کننده فعلاً فقط Ubuntu را پشتیبانی می‌کند."
+case "${VERSION_ID:-}" in 22.04|24.04|26.04) ;; *) fail "نسخه‌های پشتیبانی‌شده Ubuntu: 22.04، 24.04 و 26.04 هستند." ;; esac
 
 install_prerequisites() {
   command -v apt-get >/dev/null 2>&1 || fail "apt-get در دسترس نیست."
@@ -44,7 +45,7 @@ install_prerequisites() {
       elif apt-cache show docker-compose-plugin >/dev/null 2>&1; then packages+=(docker-compose-plugin)
       else fail "بسته Docker Compose v2 در مخازن Ubuntu پیدا نشد."; fi
     fi
-    apt-get install -y "\${packages[@]}"
+    apt-get install -y "${packages[@]}"
   fi
   command -v docker >/dev/null 2>&1 || fail "Docker نصب نشد."
   docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 نصب نشد."
@@ -111,7 +112,7 @@ if [[ -f "$ENV_FILE" ]]; then
   read -r -p "اتصال PasarGuard را تغییر می‌دهید؟ [y/N]: " UPDATE_PG
   if [[ "$UPDATE_PG" =~ ^[Yy]$ ]]; then
     read -r -p "آدرس پایه PasarGuard [https://sub.gangnet.ir]: " PG_BASE_URL
-    PG_BASE_URL="$(normalize_pg_url "\${PG_BASE_URL:-https://sub.gangnet.ir}")" || fail "آدرس PasarGuard معتبر نیست."
+    PG_BASE_URL="$(normalize_pg_url "${PG_BASE_URL:-https://sub.gangnet.ir}")" || fail "آدرس PasarGuard معتبر نیست."
     read -r -s -p "PasarGuard API Key: " PG_API_KEY; printf '\n'
     [[ -n "$PG_API_KEY" ]] || fail "API Key نمی‌تواند خالی باشد."
     ENV_BACKUP="$ENV_FILE.backup.$(date +%Y%m%d%H%M%S)"
@@ -128,13 +129,13 @@ else
   FRESH_INSTALL=1
   log "نصب تازه؛ دریافت تنظیمات اولیه"
   read -r -p "آدرس پایه PasarGuard [https://sub.gangnet.ir]: " PG_BASE_URL
-  PG_BASE_URL="$(normalize_pg_url "\${PG_BASE_URL:-https://sub.gangnet.ir}")" || fail "آدرس PasarGuard معتبر نیست."
+  PG_BASE_URL="$(normalize_pg_url "${PG_BASE_URL:-https://sub.gangnet.ir}")" || fail "آدرس PasarGuard معتبر نیست."
   read -r -s -p "PasarGuard API Key: " PG_API_KEY; printf '\n'
   [[ -n "$PG_API_KEY" ]] || fail "API Key الزامی است."
   read -r -p "نام کاربری مدیر اصلی [admin]: " MASTER_USERNAME
-  MASTER_USERNAME="\${MASTER_USERNAME:-admin}"
+  MASTER_USERNAME="${MASTER_USERNAME:-admin}"
   read -r -s -p "رمز مدیر اصلی (حداقل 12 نویسه): " MASTER_PASSWORD; printf '\n'
-  [[ \${#MASTER_PASSWORD} -ge 12 ]] || fail "رمز مدیر باید حداقل 12 نویسه داشته باشد."
+  [[ ${#MASTER_PASSWORD} -ge 12 ]] || fail "رمز مدیر باید حداقل 12 نویسه داشته باشد."
   read -r -s -p "تکرار رمز مدیر: " MASTER_PASSWORD_CONFIRM; printf '\n'
   [[ "$MASTER_PASSWORD" == "$MASTER_PASSWORD_CONFIRM" ]] || fail "رمزهای واردشده یکسان نیستند."
   read -r -s -p "توکن ربات مادر تلگرام: " MASTER_BOT_TOKEN; printf '\n'
