@@ -3,7 +3,7 @@ set -Eeuo pipefail
 umask 077
 
 REPO="gangnetir/GANGNET-CORE"
-REF="develop"
+REF="main"
 INSTALL_DIR="/opt/gangnet-core"
 TMP_DIR="/opt/gangnet-core.download.$$"
 ARCHIVE="$TMP_DIR/source.tar.gz"
@@ -19,21 +19,14 @@ command -v python3 >/dev/null 2>&1 || fail "python3 نصب نیست."
 
 mkdir -m 700 -p "$TMP_DIR"
 printf '\n============================================\n'
-printf '       GANGNET CORE | دریافت نسخه خصوصی\n'
+printf '       GANGNET CORE | نصب‌کننده رسمی\n'
 printf '============================================\n'
-printf 'فقط مالک مخزن یا مدیر فنی مورداعتماد باید این Bootstrap را اجرا کند.\n'
-printf 'این توکن امکان دریافت سورس خصوصی را می‌دهد؛ آن را به نمایندگان یا مشتریان ندهید.\n'
-printf 'یک Fine-grained token با دسترسی Contents: Read-only همین مخزن لازم است.\n'
-printf 'توکن فقط برای دریافت سورس استفاده می‌شود و در فایل تنظیمات ذخیره نخواهد شد.\n'
-read -r -s -p "GitHub read-only token: " GH_TOKEN < /dev/tty
-printf '\n'
-[[ -n "$GH_TOKEN" ]] || fail "توکن خالی است."
-
 printf '[GANGNET] دریافت بسته از GitHub...\n'
 PUBLIC_URL="https://api.github.com/repos/$REPO/tarball/$REF"
 if ! curl --fail --location --silent --show-error --retry 2 \
   -H "Accept: application/vnd.github+json" "$PUBLIC_URL" -o "$ARCHIVE"; then
-  printf '[GANGNET] مخزن عمومی در دسترس نیست؛ دریافت خصوصی فعال می‌شود.\n'
+  printf '[GANGNET] دریافت عمومی ناموفق بود؛ برای مخزن خصوصی احراز هویت لازم است.\n'
+  printf 'فقط مالک یا مدیر فنی مورداعتماد باید توکن Contents: Read-only وارد کند.\n'
   read -r -s -p "GitHub read-only token: " GH_TOKEN < /dev/tty
   printf '\n'
   [[ -n "$GH_TOKEN" ]] || fail "توکن خالی است."
@@ -55,6 +48,8 @@ with tarfile.open(sys.argv[1], "r:gz") as archive:
         parts = member.name.split("/")
         if member.name.startswith("/") or ".." in parts:
             raise SystemExit("مسیر ناامن در آرشیو شناسایی شد.")
+        if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
+            raise SystemExit("نوع فایل غیرمجاز در آرشیو شناسایی شد.")
 PY
 
 mkdir -m 755 -p "$INSTALL_DIR"
