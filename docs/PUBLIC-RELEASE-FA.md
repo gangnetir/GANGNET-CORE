@@ -24,12 +24,11 @@
 
 پس از عبور از کنترل‌های بالا:
 
-1. Pull Request شماره ۱ را بازبینی کن؛ مطمئن شو head شاخه `develop` همان commit نهایی CI-success است.
-2. PR را به `main` Merge کن.
+1. Pull Request شماره ۱ اکنون به `main` Merge شده است. آخرین commit شاخه `main` را بررسی کن و منتظر نتیجه سبز GitHub Actions بمان.
+2. قبل از Public، متن اجازه کتبی منبع اولیه را از نظر انتشار عمومی و بازتوزیع سورس تأیید کن.
 3. از Settings → General → Danger Zone → Change repository visibility، گزینه Public را انتخاب کن و تأیید کن.
 4. بعد از تغییر، صفحه مخزن را در حالت ناشناس/خارج از حساب GitHub باز کن تا دسترسی عمومی را تأیید کنی.
-5. GitHub Actions را دوباره بررسی کن و مطمئن شو آخرین commit روی `main` سبز است.
-6. دستور نصب عمومی را فقط بعد از تأیید این مراحل اجرا کن:
+5. دستور نصب عمومی را فقط بعد از سبزشدن CI روی `main` و تأیید دسترسی عمومی اجرا کن:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/gangnetir/GANGNET-CORE/main/installer/bootstrap.sh | sudo bash
