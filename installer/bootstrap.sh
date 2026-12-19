@@ -21,7 +21,9 @@ mkdir -m 700 -p "$TMP_DIR"
 printf '\n============================================\n'
 printf '       GANGNET CORE | دریافت نسخه خصوصی\n'
 printf '============================================\n'
-printf 'یک Fine-grained GitHub token با دسترسی Contents: Read-only همین مخزن لازم است.\n'
+printf 'فقط مالک مخزن یا مدیر فنی مورداعتماد باید این Bootstrap را اجرا کند.\n'
+printf 'این توکن امکان دریافت سورس خصوصی را می‌دهد؛ آن را به نمایندگان یا مشتریان ندهید.\n'
+printf 'یک Fine-grained token با دسترسی Contents: Read-only همین مخزن لازم است.\n'
 printf 'توکن فقط برای دریافت سورس استفاده می‌شود و در فایل تنظیمات ذخیره نخواهد شد.\n'
 read -r -s -p "GitHub read-only token: " GH_TOKEN < /dev/tty
 printf '\n'
