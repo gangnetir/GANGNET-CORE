@@ -30,12 +30,20 @@ printf '\n'
 [[ -n "$GH_TOKEN" ]] || fail "توکن خالی است."
 
 printf '[GANGNET] دریافت بسته از GitHub...\n'
-if ! printf 'header = "Accept: application/vnd.github+json"\nheader = "Authorization: Bearer %s"\nurl = "https://api.github.com/repos/%s/tarball/%s"\n' "$GH_TOKEN" "$REPO" "$REF" |
-  curl --config - --fail --location --silent --show-error --retry 2 --output "$ARCHIVE"; then
+PUBLIC_URL="https://api.github.com/repos/$REPO/tarball/$REF"
+if ! curl --fail --location --silent --show-error --retry 2 \
+  -H "Accept: application/vnd.github+json" "$PUBLIC_URL" -o "$ARCHIVE"; then
+  printf '[GANGNET] مخزن عمومی در دسترس نیست؛ دریافت خصوصی فعال می‌شود.\n'
+  read -r -s -p "GitHub read-only token: " GH_TOKEN < /dev/tty
+  printf '\n'
+  [[ -n "$GH_TOKEN" ]] || fail "توکن خالی است."
+  if ! printf 'header = "Accept: application/vnd.github+json"\nheader = "Authorization: Bearer %s"\nurl = "%s"\n' "$GH_TOKEN" "$PUBLIC_URL" |
+    curl --config - --fail --location --silent --show-error --retry 2 --output "$ARCHIVE"; then
+    unset GH_TOKEN
+    fail "دریافت بسته انجام نشد؛ وضعیت مخزن و مجوز Contents: Read-only را بررسی کنید."
+  fi
   unset GH_TOKEN
-  fail "دریافت سورس انجام نشد؛ مجوز Contents: Read-only را بررسی کنید."
 fi
-unset GH_TOKEN
 
 python3 - "$ARCHIVE" <<'PY'
 import sys, tarfile
