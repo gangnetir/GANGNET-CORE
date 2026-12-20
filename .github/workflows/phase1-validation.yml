@@ -1,0 +1,151 @@
+name: Phase 1 validation
+
+on:
+  push:
+    branches:
+      - feat/user-rbac-foundation
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: sqlite:///./phase1-validation.db
+      SECRET_KEY: ci-only-secret-key-that-is-at-least-32-characters
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - name: Upgrade through revision 0002
+        run: alembic upgrade 0002_bot_admin_allowlist
+      - name: Seed legacy tenant and verify migration/backfill/round-trip
+        run: |
+          python - <<'PY'
+          import asyncio
+          from sqlalchemy import text
+          from sqlalchemy.ext.asyncio import create_async_engine
+
+          async def main():
+              engine = create_async_engine("sqlite+aiosqlite:///./phase1-validation.db")
+              async with engine.begin() as conn:
+                  await conn.execute(text("""
+                      INSERT INTO tenants
+                      (id, slug, name, brand_color, status, quota_bytes, price_per_gb, created_at)
+                      VALUES
+                      ('legacy-tenant-0001', 'legacy-one', 'Legacy One', '#0B1220',
+                       'provisioning', 0, 0, CURRENT_TIMESTAMP)
+                  """))
+              await engine.dispose()
+
+          asyncio.run(main())
+          PY
+          alembic upgrade head
+          python - <<'PY'
+          import asyncio
+          from sqlalchemy import text
+          from sqlalchemy.ext.asyncio import create_async_engine
+
+          async def main():
+              engine = create_async_engine("sqlite+aiosqlite:///./phase1-validation.db")
+              async with engine.connect() as conn:
+                  tenant = (await conn.execute(text(
+                      "SELECT owner_user_id, status FROM tenants WHERE id='legacy-tenant-0001'"
+                  ))).one()
+                  user = (await conn.execute(text(
+                      "SELECT is_active, password_hash, must_reset_password FROM users WHERE id=:id"
+                  ), {"id": tenant.owner_user_id})).one()
+                  assert tenant.owner_user_id
+                  assert tenant.status == "provisioning"
+                  assert user.is_active is False
+                  assert user.password_hash is None
+                  assert user.must_reset_password is True
+              await engine.dispose()
+
+          asyncio.run(main())
+          PY
+          alembic downgrade 0002_bot_admin_allowlist
+          alembic upgrade head
+      - name: Run pytest
+        run: pytest -v
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: gangnet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gangnet_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:test@localhost:5432/gangnet_test
+      SECRET_KEY: ci-only-secret-key-that-is-at-least-32-characters
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - name: Upgrade through revision 0002
+        run: alembic upgrade 0002_bot_admin_allowlist
+      - name: Seed legacy tenant and verify migration/backfill/round-trip
+        run: |
+          python - <<'PY'
+          from sqlalchemy import create_engine, text
+
+          engine = create_engine("postgresql+psycopg://postgres:test@localhost:5432/gangnet_test")
+          with engine.begin() as conn:
+              conn.execute(text("""
+                  INSERT INTO tenants
+                  (id, slug, name, brand_color, status, quota_bytes, price_per_gb, created_at)
+                  VALUES
+                  ('legacy-tenant-0001', 'legacy-one', 'Legacy One', '#0B1220',
+                   'provisioning', 0, 0, CURRENT_TIMESTAMP)
+              """))
+          engine.dispose()
+          PY
+          alembic upgrade head
+          python - <<'PY'
+          from sqlalchemy import create_engine, text
+
+          engine = create_engine("postgresql+psycopg://postgres:test@localhost:5432/gangnet_test")
+          with engine.connect() as conn:
+              tenant = conn.execute(text(
+                  "SELECT owner_user_id, status FROM tenants WHERE id='legacy-tenant-0001'"
+              )).one()
+              user = conn.execute(text(
+                  "SELECT is_active, password_hash, must_reset_password FROM users WHERE id=:id"
+              ), {"id": tenant.owner_user_id}).one()
+              assert tenant.owner_user_id
+              assert tenant.status == "provisioning"
+              assert user.is_active is False
+              assert user.password_hash is None
+              assert user.must_reset_password is True
+          engine.dispose()
+          PY
+          alembic downgrade 0002_bot_admin_allowlist
+          alembic upgrade head
+      - name: Run pytest
+        run: pytest -v
