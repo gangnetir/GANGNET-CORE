@@ -20,14 +20,21 @@ jobs:
       SECRET_KEY: ci-only-secret-key-that-is-at-least-32-characters
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: python -m pip install -r requirements.txt
-      - name: Upgrade through revision 0002
-        run: alembic upgrade 0002_bot_admin_allowlist
+      - name: Build a genuine pre-RBAC schema from main
+        run: |
+          cp app/models.py /tmp/phase1_models.py
+          git fetch origin main --depth=1
+          git show origin/main:backend/app/models.py > app/models.py
+          alembic upgrade 0002_bot_admin_allowlist
+          cp /tmp/phase1_models.py app/models.py
       - name: Seed legacy tenant and verify migration/backfill/round-trip
         run: |
           python - <<'PY'
@@ -38,7 +45,7 @@ jobs:
           async def main():
               engine = create_async_engine("sqlite+aiosqlite:///./phase1-validation.db")
               async with engine.begin() as conn:
-                  await conn.execute(text("""
+                  conn.execute(text("""
                       INSERT INTO tenants
                       (id, slug, name, brand_color, status, quota_bytes, price_per_gb, created_at)
                       VALUES
@@ -102,14 +109,21 @@ jobs:
       SECRET_KEY: ci-only-secret-key-that-is-at-least-32-characters
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: python -m pip install -r requirements.txt
-      - name: Upgrade through revision 0002
-        run: alembic upgrade 0002_bot_admin_allowlist
+      - name: Build a genuine pre-RBAC schema from main
+        run: |
+          cp app/models.py /tmp/phase1_models.py
+          git fetch origin main --depth=1
+          git show origin/main:backend/app/models.py > app/models.py
+          alembic upgrade 0002_bot_admin_allowlist
+          cp /tmp/phase1_models.py app/models.py
       - name: Seed legacy tenant and verify migration/backfill/round-trip
         run: |
           python - <<'PY'
