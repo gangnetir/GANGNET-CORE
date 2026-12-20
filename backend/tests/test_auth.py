@@ -8,6 +8,11 @@ def test_password_hash_round_trip():
     assert not verify_password("wrong-password", hashed)
 
 
+def test_missing_password_hash_is_never_valid():
+    assert not verify_password("anything", None)
+    assert not verify_password("anything", "")
+
+
 def test_access_token_claims():
     token = create_access_token("bot:test", "reseller", "tenant-123")
     claims = decode_access_token(token)
