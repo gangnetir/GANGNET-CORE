@@ -45,7 +45,7 @@ jobs:
           async def main():
               engine = create_async_engine("sqlite+aiosqlite:///./phase1-validation.db")
               async with engine.begin() as conn:
-                  conn.execute(text("""
+                  await conn.execute(text("""
                       INSERT INTO tenants
                       (id, slug, name, brand_color, status, quota_bytes, price_per_gb, created_at)
                       VALUES
