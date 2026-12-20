@@ -39,7 +39,7 @@ jobs:
         run: |
           python - <<'PY'
           import asyncio
-          from sqlalchemy import text
+          from sqlalchemy import Boolean, text
           from sqlalchemy.ext.asyncio import create_async_engine
 
           async def main():
@@ -68,9 +68,15 @@ jobs:
                   tenant = (await conn.execute(text(
                       "SELECT owner_user_id, status FROM tenants WHERE id='legacy-tenant-0001'"
                   ))).one()
-                  user = (await conn.execute(text(
+                  user_stmt = text(
                       "SELECT is_active, password_hash, must_reset_password FROM users WHERE id=:id"
-                  ), {"id": tenant.owner_user_id})).one()
+                  ).columns(
+                      is_active=Boolean(),
+                      must_reset_password=Boolean(),
+                  )
+                  user = (await conn.execute(
+                      user_stmt, {"id": tenant.owner_user_id}
+                  )).one()
                   assert tenant.owner_user_id
                   assert tenant.status == "provisioning"
                   assert user.is_active is False
